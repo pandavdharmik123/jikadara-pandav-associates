@@ -135,9 +135,9 @@ export default function AITranslator({ currentAccentColor = '#2563eb' }) {
               <span>AI Translator</span>
             </Space>
           </Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
+          {/* <Text type="secondary" style={{ fontSize: 13 }}>
             Legal translation between English and Gujarati using Gemini AI, following the office's expert legal-translation brief.
-          </Text>
+          </Text> */}
         </div>
 
         <Space wrap>

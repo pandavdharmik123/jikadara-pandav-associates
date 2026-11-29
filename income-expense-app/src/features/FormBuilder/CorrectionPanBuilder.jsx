@@ -172,7 +172,7 @@ export default function CorrectionPanBuilder({
           </Tooltip>
           <div className="fbs-toolbar-titles">
             <span className="fbs-toolbar-title">PAN Card – Correction</span>
-            <span className="fbs-toolbar-subtitle">Correction request · original layout preserved</span>
+            {/* <span className="fbs-toolbar-subtitle">Correction request · original layout preserved</span> */}
           </div>
           <button
             type="button"

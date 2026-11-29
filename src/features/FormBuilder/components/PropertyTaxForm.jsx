@@ -100,7 +100,7 @@ export default function PropertyTaxForm({ data, onChange, errors, showAllErrors 
               label="Mobile No. (મોબાઇલ નં.)"
               optional
               error={visibleError('mobile')}
-              hint="Prints as “મો. …” in the top-right corner of the notice."
+            // hint="Prints as “મો. …” in the top-right corner of the notice."
             >
               <Input
                 value={data.mobile || ''}
@@ -392,9 +392,6 @@ export default function PropertyTaxForm({ data, onChange, errors, showAllErrors 
               maxLength={PROPERTY_TAX_LIMITS.documents}
             />
           </Field>
-          <div className="fbs-hint">
-            Page 2 of this form is reserved for corporation office use and prints blank.
-          </div>
         </>
       ),
     },

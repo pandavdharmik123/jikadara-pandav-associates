@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Button, Dropdown, Modal, Space, Tooltip, message } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Dropdown, Modal, Select, Space, Tooltip, message } from 'antd';
 import {
   AlertCircle,
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
 import PropertyTaxForm from './components/PropertyTaxForm';
 import PanPdfPreview from './components/PanPdfPreview';
 import FormBuilderSaveControls from './components/FormBuilderSaveControls';
+import { FormBuilderInputModeContext } from './inputModeContext';
 import {
   PROPERTY_TAX_FORM_PAGES,
   PROPERTY_TAX_PAGE,
@@ -39,6 +40,13 @@ export default function PropertyTaxBuilder({
   const [showAllErrors, setShowAllErrors] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [busy, setBusy] = useState(null);
+  const [fontMode, setFontMode] = useState(
+    () => localStorage.getItem('form_builder_font_mode') || 'ghanshyam'
+  );
+
+  useEffect(() => {
+    localStorage.setItem('form_builder_font_mode', fontMode);
+  }, [fontMode]);
 
   const errors = useMemo(() => validatePropertyTax(data), [data]);
   const pageLimit = previewPages || PROPERTY_TAX_FORM_PAGES;
@@ -125,96 +133,107 @@ export default function PropertyTaxBuilder({
   ];
 
   return (
-    <div className="fbs-builder property-tax-builder">
-      <div className="fbs-toolbar">
-        <div className="fbs-toolbar-left">
-          {onBack && (
-            <Button icon={<ArrowLeft size={14} />} onClick={onBack}>
-              Back
-            </Button>
-          )}
-          <Tooltip title={sidebarCollapsed ? 'Show input panel' : 'Hide input panel'}>
+    <FormBuilderInputModeContext.Provider value={fontMode}>
+      <div className="fbs-builder property-tax-builder">
+        <div className="fbs-toolbar">
+          <div className="fbs-toolbar-left">
+            {onBack && (
+              <Button icon={<ArrowLeft size={14} />} onClick={onBack} />
+            )}
+            <Tooltip title={sidebarCollapsed ? 'Show input panel' : 'Hide input panel'}>
+              <button
+                type="button"
+                className={`fbs-icon-btn${sidebarCollapsed ? ' is-active' : ''}`}
+                onClick={() => setSidebarCollapsed((value) => !value)}
+              >
+                {sidebarCollapsed ? <PanelLeft size={15} /> : <PanelLeftClose size={15} />}
+              </button>
+            </Tooltip>
+            <div className="fbs-toolbar-titles">
+              <span className="fbs-toolbar-title">Property Tax – Name Transfer</span>
+              {/* <span className="fbs-toolbar-subtitle">S.M.C. Form No. 81 · original layout preserved</span> */}
+            </div>
             <button
               type="button"
-              className={`fbs-icon-btn${sidebarCollapsed ? ' is-active' : ''}`}
-              onClick={() => setSidebarCollapsed((value) => !value)}
+              className={`fbs-status-chip${issues > 0 ? ' has-issues' : ' is-ready'}`}
+              onClick={() => setShowAllErrors(true)}
+              title={issues > 0 ? 'Show all pending fields' : 'All required details are filled'}
             >
-              {sidebarCollapsed ? <PanelLeft size={15} /> : <PanelLeftClose size={15} />}
+              {issues > 0 ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
+              {issues > 0 ? `${issues} field${issues === 1 ? '' : 's'} pending` : 'Ready'}
             </button>
-          </Tooltip>
-          <div className="fbs-toolbar-titles">
-            <span className="fbs-toolbar-title">Property Tax – Name Transfer</span>
-            <span className="fbs-toolbar-subtitle">S.M.C. Form No. 81 · original layout preserved</span>
           </div>
-          <button
-            type="button"
-            className={`fbs-status-chip${issues > 0 ? ' has-issues' : ' is-ready'}`}
-            onClick={() => setShowAllErrors(true)}
-            title={issues > 0 ? 'Show all pending fields' : 'All required details are filled'}
-          >
-            {issues > 0 ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
-            {issues > 0 ? `${issues} field${issues === 1 ? '' : 's'} pending` : 'Ready'}
-          </button>
+
+          <Space size={8} className="fbs-toolbar-actions">
+            <Select
+              size="small"
+              value={fontMode}
+              className="input-lang-select"
+              style={{ width: 115 }}
+              options={[
+                { value: 'ghanshyam', label: 'Ghanshyam' },
+                { value: 'unicode', label: 'Unicode' },
+              ]}
+              onChange={setFontMode}
+            />
+            <FormBuilderSaveControls
+              onSave={onSave}
+              saving={saving}
+              onOpenSavedForms={onOpenSavedForms}
+              onBack={onBack}
+              dirty={dirty}
+            />
+            <Button
+              icon={<Printer size={14} />}
+              loading={busy === 'print'}
+              disabled={busy === 'download'}
+              onClick={handlePrint}
+            >
+              Print
+            </Button>
+            <Button
+              type="primary"
+              icon={<Download size={14} />}
+              loading={busy === 'download'}
+              disabled={busy === 'print'}
+              onClick={handleDownload}
+            >
+              Download PDF
+            </Button>
+            <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
+              <Button icon={<MoreVertical size={15} />} aria-label="More actions" />
+            </Dropdown>
+          </Space>
         </div>
 
-        <Space size={8} className="fbs-toolbar-actions">
-          <FormBuilderSaveControls
-            onSave={onSave}
-            saving={saving}
-            onOpenSavedForms={onOpenSavedForms}
-            onBack={onBack}
-            dirty={dirty}
-          />
-          <Button
-            icon={<Printer size={14} />}
-            loading={busy === 'print'}
-            disabled={busy === 'download'}
-            onClick={handlePrint}
-          >
-            Print
-          </Button>
-          <Button
-            type="primary"
-            icon={<Download size={14} />}
-            loading={busy === 'download'}
-            disabled={busy === 'print'}
-            onClick={handleDownload}
-          >
-            Download PDF
-          </Button>
-          <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
-            <Button icon={<MoreVertical size={15} />} aria-label="More actions" />
-          </Dropdown>
-        </Space>
+        <div className="fbs-workspace">
+          <div className={`fbs-editor-pane${sidebarCollapsed ? ' is-collapsed' : ''}`}>
+            <PropertyTaxForm
+              data={data}
+              onChange={onChange}
+              errors={errors}
+              showAllErrors={showAllErrors}
+            />
+          </div>
+
+          <div className="fbs-preview-wrap">
+            {sidebarCollapsed && (
+              <button type="button" className="fbs-expand-btn" onClick={() => setSidebarCollapsed(false)}>
+                <PanelLeft size={14} />
+                Expand editor
+              </button>
+            )}
+            <PanPdfPreview
+              data={data}
+              previewPages={pageLimit}
+              templateUrl={PROPERTY_TAX_TEMPLATE_URL}
+              buildOverlays={buildPropertyTaxOverlays}
+              pageSize={PROPERTY_TAX_PAGE}
+              templateLabel="Property Tax"
+            />
+          </div>
+        </div>
       </div>
-
-      <div className="fbs-workspace">
-        <div className={`fbs-editor-pane${sidebarCollapsed ? ' is-collapsed' : ''}`}>
-          <PropertyTaxForm
-            data={data}
-            onChange={onChange}
-            errors={errors}
-            showAllErrors={showAllErrors}
-          />
-        </div>
-
-        <div className="fbs-preview-wrap">
-          {sidebarCollapsed && (
-            <button type="button" className="fbs-expand-btn" onClick={() => setSidebarCollapsed(false)}>
-              <PanelLeft size={14} />
-              Expand editor
-            </button>
-          )}
-          <PanPdfPreview
-            data={data}
-            previewPages={pageLimit}
-            templateUrl={PROPERTY_TAX_TEMPLATE_URL}
-            buildOverlays={buildPropertyTaxOverlays}
-            pageSize={PROPERTY_TAX_PAGE}
-            templateLabel="Property Tax"
-          />
-        </div>
-      </div>
-    </div>
+    </FormBuilderInputModeContext.Provider>
   );
 }

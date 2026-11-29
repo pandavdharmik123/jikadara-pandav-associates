@@ -1187,26 +1187,51 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
             {/* Pedhinamu Type Mode Switcher: Alive / Hayati vs Deceased / Avsan */}
             <div className="pedhinamu-mode-selector-wrapper">
               <span className="mode-selector-label">પ્રકાર:</span>
-              <div className="pedhinamu-mode-segmented">
-                <button
-                  type="button"
-                  className={`pedhinamu-mode-btn ${data.pedhinamuType !== 'ALIVE' ? 'active-deceased' : ''}`}
-                  onClick={() => handleTypeChange('DECEASED')}
-                  title="Deceased Mode (અવસાન પામેલ - મૃત્યુ પામનારના વારસદારોનું પેઢીનામું)"
-                >
-                  <span className="status-dot deceased-dot" />
-                  <span className="mode-text">અવસાન પામેલ (Deceased)</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pedhinamu-mode-btn ${data.pedhinamuType === 'ALIVE' ? 'active-alive' : ''}`}
-                  onClick={() => handleTypeChange('ALIVE')}
-                  title="Alive Mode (હયાતી - હયાત વ્યક્તિના વારસદારોનું પેઢીનામું)"
-                >
-                  <span className="status-dot alive-dot" />
-                  <span className="mode-text">હયાતી (Alive)</span>
-                </button>
-              </div>
+              <Select
+                size="small"
+                value={data.pedhinamuType === 'ALIVE' ? 'ALIVE' : 'DECEASED'}
+                onChange={handleTypeChange}
+                style={{ width: 205 }}
+                popupMatchSelectWidth={false}
+                options={[
+                  {
+                    value: 'DECEASED',
+                    label: (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: 12, color: '#b91c1c' }}>
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            backgroundColor: '#ef4444',
+                            boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.2)',
+                            flexShrink: 0
+                          }}
+                        />
+                        <span>અવસાન પામેલ (Deceased)</span>
+                      </span>
+                    )
+                  },
+                  {
+                    value: 'ALIVE',
+                    label: (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: 12, color: '#047857' }}>
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            backgroundColor: '#10b981',
+                            boxShadow: '0 0 0 2px rgba(16, 185, 129, 0.25)',
+                            flexShrink: 0
+                          }}
+                        />
+                        <span>હયાતી (Alive)</span>
+                      </span>
+                    )
+                  }
+                ]}
+              />
             </div>
           </div>
 

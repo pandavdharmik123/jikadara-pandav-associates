@@ -162,7 +162,7 @@ export default function PanCardBuilder({
           </Tooltip>
           <div className="fbs-toolbar-titles">
             <span className="fbs-toolbar-title">PAN Card – New Application</span>
-            <span className="fbs-toolbar-subtitle">Form No. 93 · original layout preserved</span>
+            {/* <span className="fbs-toolbar-subtitle">Form No. 93 · original layout preserved</span> */}
           </div>
           <button
             type="button"

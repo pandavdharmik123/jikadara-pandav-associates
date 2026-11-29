@@ -218,9 +218,9 @@ export default function MarriageBuilder({
           </Tooltip>
           <div className="fbs-toolbar-titles">
             <span className="fbs-toolbar-title">Marriage Registration</span>
-            <span className="fbs-toolbar-subtitle">
+            {/* <span className="fbs-toolbar-subtitle">
               Live A4 document · values reflow in Nilkanth / Ghanshyam
-            </span>
+            </span> */}
           </div>
           <button
             type="button"

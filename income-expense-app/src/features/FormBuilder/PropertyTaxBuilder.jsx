@@ -137,7 +137,7 @@ export default function PropertyTaxBuilder({
           </Tooltip>
           <div className="fbs-toolbar-titles">
             <span className="fbs-toolbar-title">Property Tax – Name Transfer</span>
-            <span className="fbs-toolbar-subtitle">S.M.C. Form No. 81 · original layout preserved</span>
+            {/* <span className="fbs-toolbar-subtitle">S.M.C. Form No. 81 · original layout preserved</span> */}
           </div>
           <button
             type="button"

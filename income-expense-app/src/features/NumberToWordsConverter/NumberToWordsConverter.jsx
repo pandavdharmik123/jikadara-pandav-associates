@@ -454,7 +454,7 @@ export default function NumberToWordsConverter({ currentAccentColor }) {
           <Hash size={20} style={{ color: currentAccentColor }} />
           <div>
             <Title level={4} style={{ margin: 0, color: 'var(--text-primary)' }}>Numbers to Words Converter</Title>
-            <Text type="secondary" style={{ fontSize: 12 }}>English, ગુજરાતી (Unicode) & Ghanshyam Font</Text>
+            {/* <Text type="secondary" style={{ fontSize: 12 }}>English, ગુજરાતી (Unicode) & Ghanshyam Font</Text> */}
           </div>
         </div>
 

@@ -12,7 +12,9 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
+import TransliterateInput from '../../components/TransliterateInput';
 import PanCardBuilder from './PanCardBuilder';
 import CorrectionPanBuilder from './CorrectionPanBuilder';
 import MarriageBuilder from './MarriageBuilder';
@@ -39,6 +41,7 @@ import {
   deriveFormTitle,
   toPersistedFormData,
 } from './utils/formDataPayload';
+import { ensureUnicode } from '../PedhinamuBuilder/utils/unicodeUtils';
 import {
   createFormBuilderRecord,
   deleteFormBuilderRecord,
@@ -487,12 +490,19 @@ export default function FormBuilderPage() {
   const currentRecord = records[activeTab.key];
 
   if (viewMode === 'list') {
+    const isGujaratiForm =
+      activeTab.key === MARRIAGE_TAB_KEY || activeTab.key === PROPERTY_TAX_TAB_KEY;
+    const displayText = (val) => (isGujaratiForm && val ? ensureUnicode(val) : val);
+    const unicodeCellStyle = isGujaratiForm
+      ? { fontFamily: "'Anek Gujarati', 'Noto Sans Gujarati', system-ui, sans-serif" }
+      : undefined;
+
     const filteredRecords = savedRecords.filter((item) => {
       if (!listSearch.trim()) return true;
       const q = listSearch.toLowerCase();
       return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.clientName || '').toLowerCase().includes(q) ||
+        (displayText(item.title) || '').toLowerCase().includes(q) ||
+        (displayText(item.clientName) || '').toLowerCase().includes(q) ||
         (item.zone || '').toLowerCase().includes(q)
       );
     });
@@ -505,10 +515,10 @@ export default function FormBuilderPage() {
         render: (text, record) => (
           <Button
             type="link"
-            style={{ padding: 0, fontWeight: 600, height: 'auto', textAlign: 'left' }}
+            style={{ padding: 0, fontWeight: 600, height: 'auto', textAlign: 'left', ...unicodeCellStyle }}
             onClick={() => openSavedRecord(record.id, true)}
           >
-            {text || 'Untitled Form'}
+            {displayText(text) || 'Untitled Form'}
           </Button>
         ),
       },
@@ -516,7 +526,9 @@ export default function FormBuilderPage() {
         title: 'Applicant / Client',
         dataIndex: 'clientName',
         key: 'clientName',
-        render: (val) => val || '-',
+        render: (val) => (
+          <span style={unicodeCellStyle}>{displayText(val) || '-'}</span>
+        ),
       },
       ...(activeTab.key === MARRIAGE_TAB_KEY
         ? [
@@ -618,14 +630,66 @@ export default function FormBuilderPage() {
               background: '#fff',
             }}
           >
-            <Input
-              placeholder={`Search ${activeTab.label} records...`}
-              prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-              value={listSearch}
-              onChange={(e) => setListSearch(e.target.value)}
-              allowClear
-              style={{ width: 320 }}
-            />
+            {isGujaratiForm ? (
+              <div style={{ position: 'relative', width: 340 }}>
+                <Search
+                  size={14}
+                  style={{
+                    color: '#94a3b8',
+                    position: 'absolute',
+                    left: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    zIndex: 2,
+                    pointerEvents: 'none',
+                  }}
+                />
+                <TransliterateInput
+                  placeholder={`Search ${activeTab.label} (English / Gujarati)...`}
+                  value={listSearch}
+                  onChange={(val) => setListSearch(val)}
+                  style={{
+                    height: 32,
+                    fontSize: 14,
+                    borderRadius: 6,
+                    paddingLeft: 30,
+                    paddingRight: listSearch ? 28 : 11,
+                  }}
+                />
+                {listSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setListSearch('')}
+                    style={{
+                      position: 'absolute',
+                      right: 8,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      zIndex: 2,
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <Input
+                placeholder={`Search ${activeTab.label} records...`}
+                prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                allowClear
+                style={{ width: 320 }}
+              />
+            )}
             <Button
               icon={<RefreshCw size={14} />}
               onClick={loadSavedRecords}

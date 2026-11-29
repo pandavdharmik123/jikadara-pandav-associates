@@ -1,3 +1,5 @@
+import { ensureUnicode } from '../../PedhinamuBuilder/utils/unicodeUtils';
+
 /**
  * Helpers for the Form Builder database payload.
  *
@@ -74,15 +76,15 @@ export function deriveFormTitle(tabKey, data) {
   }
 
   if (tabKey === 'marriage-registration') {
-    const groom = text(data.groom?.name);
-    const bride = text(data.bride?.name);
+    const groom = ensureUnicode(text(data.groom?.name));
+    const bride = ensureUnicode(text(data.bride?.name));
     return [groom, bride].filter(Boolean).join(' & ') || 'Marriage Registration';
   }
 
   if (tabKey === 'property-tax-name-transfer') {
     return (
-      text(data.transferee?.name) ||
-      text(data.owner?.name) ||
+      ensureUnicode(text(data.transferee?.name)) ||
+      ensureUnicode(text(data.owner?.name)) ||
       'Property Tax – Name Transfer'
     );
   }

@@ -1559,7 +1559,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                   ({casesList.length})
                 </Tag>
               </div>
-              <Text type="secondary" style={{ fontSize: 12 }}>Saved Section 14 Applications, Affidavits &amp; Vakalatnamas</Text>
+              {/* <Text type="secondary" style={{ fontSize: 12 }}>Saved Section 14 Applications, Affidavits &amp; Vakalatnamas</Text> */}
             </div>
           </div>
 

@@ -418,9 +418,9 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                   ({savedDocs.length})
                 </Tag>
               </div>
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              {/* <Text type="secondary" style={{ fontSize: 12 }}>
                 Memorandum of Agreement (First Time Deposit) — Saved Documents
-              </Text>
+              </Text> */}
             </div>
           </div>
 
