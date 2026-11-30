@@ -443,7 +443,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
               value={listSearch}
               onChange={(e) => setListSearch(e.target.value)}
-              style={{ flex: 1, minWidth: 240 }}
+              style={{ flex: 1, minWidth: 240, padding: '4px 12px' }}
               allowClear
             />
             <Select
@@ -463,13 +463,13 @@ export default function MortgageFilingPage({ currentAccentColor }) {
           </div>
 
           <Table
-            className="modern-dashboard-table"
+            className="modern-dashboard-table form-builder-list-table"
             rowKey="id"
             loading={dashboardLoading}
             dataSource={savedDocs}
             pagination={{ pageSize: 10 }}
             size="small"
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
             locale={{ emptyText: <Empty description="No MOE documents found. Click Add New MOE to create one." /> }}
             columns={[
               {

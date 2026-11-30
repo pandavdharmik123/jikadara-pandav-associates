@@ -532,14 +532,14 @@ export default function FormBuilderPage() {
       },
       ...(activeTab.key === MARRIAGE_TAB_KEY
         ? [
-            {
-              title: 'Zone',
-              dataIndex: 'zone',
-              key: 'zone',
-              width: 160,
-              render: (val) => val || '-',
-            },
-          ]
+          {
+            title: 'Zone',
+            dataIndex: 'zone',
+            key: 'zone',
+            width: 160,
+            render: (val) => val || '-',
+          },
+        ]
         : []),
       {
         title: 'Status',
@@ -632,18 +632,6 @@ export default function FormBuilderPage() {
           >
             {isGujaratiForm ? (
               <div style={{ position: 'relative', width: 340 }}>
-                <Search
-                  size={14}
-                  style={{
-                    color: '#94a3b8',
-                    position: 'absolute',
-                    left: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    zIndex: 2,
-                    pointerEvents: 'none',
-                  }}
-                />
                 <TransliterateInput
                   placeholder={`Search ${activeTab.label} (English / Gujarati)...`}
                   value={listSearch}
@@ -652,8 +640,7 @@ export default function FormBuilderPage() {
                     height: 32,
                     fontSize: 14,
                     borderRadius: 6,
-                    paddingLeft: 30,
-                    paddingRight: listSearch ? 28 : 11,
+                    padding: listSearch ? '4px 28px 4px 12px' : '4px 12px',
                   }}
                 />
                 {listSearch && (
@@ -687,7 +674,7 @@ export default function FormBuilderPage() {
                 value={listSearch}
                 onChange={(e) => setListSearch(e.target.value)}
                 allowClear
-                style={{ width: 320 }}
+                style={{ width: 320, padding: '4px 12px' }}
               />
             )}
             <Button
@@ -700,11 +687,12 @@ export default function FormBuilderPage() {
           </div>
 
           <Table
-            className="modern-dashboard-table"
+            className="modern-dashboard-table form-builder-list-table"
             columns={columns}
             dataSource={filteredRecords}
             rowKey="id"
             loading={drawerLoading}
+            scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             locale={{
               emptyText: `No saved ${activeTab.label} forms yet. Click "Add New ${activeTab.label}" to create one.`,

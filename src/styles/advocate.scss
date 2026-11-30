@@ -103,6 +103,15 @@
   }
 }
 
+.form-builder-list-table {
+
+  .ant-table-body,
+  .ant-table-content {
+    min-height: calc(100vh - 340px);
+    overflow: scroll;
+  }
+}
+
 .modern-dashboard-table {
   .ant-table-thead>tr>th {
     background-color: #f9fafb !important;
@@ -575,6 +584,7 @@ tr.ant-table-measure-row {
     line-height: 0 !important;
   }
 }
+
 /* ─── WCAG AA contrast for secondary text and form affordances ─────────────── */
 /* #94a3b8 on white is only ~2.8:1; use slate-600 (≥4.5:1) instead. */
 .ant-typography.ant-typography-secondary,

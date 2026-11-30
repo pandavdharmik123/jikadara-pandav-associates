@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Card, Col, Row, Typography, InputNumber, Divider, Space, Input, Button, message, Tag, DatePicker } from 'antd';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Card, Col, Row, Typography, InputNumber, Divider, Space, Input, Button, message, Tag, DatePicker, Table, Popconfirm, Modal, Tooltip } from 'antd';
 import { IndicTransliterate } from "@ai4bharat/indic-transliterate";
-import { Calculator, FileText, Plus, Save, FolderOpen, RotateCcw, Cloud, Percent } from 'lucide-react';
+import { ArrowLeft, Calculator, Copy, Edit3, FileText, Plus, RefreshCw, Save, Search, FolderOpen, RotateCcw, Cloud, Percent, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import api from '../../services/api';
 import SaveMortgageModal from './components/SaveMortgageModal';
@@ -36,6 +36,32 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [savedModalVisible, setSavedModalVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  // List-first workflow state
+  const [viewMode, setViewMode] = useState('list');
+  const [savedList, setSavedList] = useState([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [listSearch, setListSearch] = useState('');
+  const [isDirty, setIsDirty] = useState(false);
+  const skipNextDirtyRef = useRef(true);
+
+  const fetchSavedList = useCallback(async () => {
+    setListLoading(true);
+    try {
+      const res = await api.get('/mortgageStampDuty');
+      setSavedList(res.data?.calculations || []);
+    } catch (err) {
+      console.error('Could not fetch mortgage calculations:', err);
+      message.error('Failed to load Mortgage Stamp Duty calculations');
+      setSavedList([]);
+    } finally {
+      setListLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSavedList();
+  }, [fetchSavedList]);
 
   // --- Inputs ---
   const [oldPartyName, setOldPartyName] = useState(initialData.oldPartyName ?? '');
@@ -90,6 +116,15 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
     }, 400);
     return () => clearTimeout(timer);
   });
+
+  useEffect(() => {
+    if (viewMode !== 'builder') return;
+    if (skipNextDirtyRef.current) {
+      skipNextDirtyRef.current = false;
+      return;
+    }
+    setIsDirty(true);
+  }, [oldPartyName, propertyDetails, loanAmount, sanctionDate, vakilFee, viewMode]);
 
   // --- Calculation management ---
   const handleNewCalculation = () => {
@@ -162,6 +197,7 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
           ? 'Calculation updated successfully'
           : 'Calculation saved to database'
       );
+      setIsDirty(false);
       setSaveModalVisible(false);
     } catch (err) {
       console.error(err);
@@ -182,6 +218,85 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
     setActiveCalculationTitle(title || '');
     localStorage.setItem('mortgage_active_id', id || '');
     localStorage.setItem('mortgage_active_title', title || '');
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+  };
+
+  const handleNewDocument = () => {
+    setOldPartyName('');
+    setPropertyDetails('');
+    setLoanAmount(0);
+    setSanctionDate(null);
+    setVakilFee(0);
+    setActiveCalculationId(null);
+    setActiveCalculationTitle('');
+    localStorage.removeItem('mortgage_active_data');
+    localStorage.removeItem('mortgage_active_id');
+    localStorage.removeItem('mortgage_active_title');
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+    setViewMode('builder');
+  };
+
+  const handleEditDocument = async (record) => {
+    try {
+      let calcData = record.calculationData;
+      if (!calcData) {
+        const res = await api.get(`/mortgageStampDuty/${record.id}`);
+        calcData = res.data?.calculation?.calculationData;
+      }
+      if (calcData) {
+        handleLoadCalculation(calcData, record.title, record.id);
+        setViewMode('builder');
+      } else {
+        message.error('Calculation data not found');
+      }
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to load calculation');
+    }
+  };
+
+  const handleCloneDocument = async (record) => {
+    try {
+      await api.post(`/mortgageStampDuty/${record.id}/clone`);
+      message.success(`Duplicated "${record.title}"`);
+      fetchSavedList();
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to duplicate calculation');
+    }
+  };
+
+  const handleDeleteDocument = async (record) => {
+    try {
+      await api.delete(`/mortgageStampDuty/${record.id}`);
+      message.success('Calculation moved to Recycle Bin');
+      fetchSavedList();
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to delete calculation');
+    }
+  };
+
+  const handleBackToList = () => {
+    if (isDirty) {
+      Modal.confirm({
+        title: 'Unsaved Changes',
+        content: 'If you go back, any unsaved changes will be lost. Do you really want to go back?',
+        okText: 'Yes, Go Back',
+        okButtonProps: { danger: true },
+        cancelText: 'Cancel',
+        onOk: () => {
+          setIsDirty(false);
+          setViewMode('list');
+          fetchSavedList();
+        }
+      });
+      return;
+    }
+    setViewMode('list');
+    fetchSavedList();
   };
 
   const handleResetCalculation = () => {
@@ -197,11 +312,187 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
     </div>
   );
 
+  if (viewMode === 'list') {
+    const formatMoney = (val) => {
+      if (val === null || val === undefined || isNaN(Number(val))) return '0';
+      return Math.round(Number(val)).toLocaleString('en-IN', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      });
+    };
+
+    const filteredList = savedList.filter((item) => {
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase().trim();
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.clientName || '').toLowerCase().includes(q) ||
+        (item.propertyDetails || '').toLowerCase().includes(q)
+      );
+    });
+
+    const columns = [
+      {
+        title: 'Document Title',
+        dataIndex: 'title',
+        key: 'title',
+        width: 260,
+        render: (text, record) => (
+          <div>
+            <Button
+              type="link"
+              style={{
+                padding: 0,
+                fontWeight: 600,
+                height: 'auto',
+                textAlign: 'left',
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+                lineHeight: 1.35
+              }}
+              onClick={() => handleEditDocument(record)}
+            >
+              {text || 'Untitled Mortgage'}
+            </Button>
+            {record.propertyDetails && (
+              <div style={{ fontSize: 11, color: '#64748b', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+                {record.propertyDetails}
+              </div>
+            )}
+          </div>
+        )
+      },
+      {
+        title: 'Old Party',
+        dataIndex: 'clientName',
+        key: 'clientName',
+        render: (text) => text || '-'
+      },
+      {
+        title: 'Loan Amount',
+        dataIndex: 'loanAmount',
+        key: 'loanAmount',
+        align: 'right',
+        render: (val) => <Text style={{ color: '#0f172a' }}>₹ {formatMoney(val)}</Text>
+      },
+      {
+        title: 'Sanction Date',
+        dataIndex: 'sanctionDate',
+        key: 'sanctionDate',
+        width: 120,
+        render: (val) => (val ? new Date(val).toLocaleDateString('en-GB') : '-')
+      },
+      {
+        title: 'Grand Total',
+        dataIndex: 'grandTotal',
+        key: 'grandTotal',
+        align: 'right',
+        render: (val) => <Text strong style={{ color: '#4f46e5' }}>₹ {formatMoney(val)}</Text>
+      },
+      {
+        title: 'Last Updated',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 120,
+        render: (val) => (val ? new Date(val).toLocaleDateString('en-GB') : '-')
+      },
+      {
+        title: 'Actions',
+        key: 'actions',
+        width: 130,
+        align: 'right',
+        render: (_, record) => (
+          <Space size={4}>
+            <Tooltip title="Edit">
+              <Button type="text" size="small" icon={<Edit3 size={15} />} onClick={() => handleEditDocument(record)} />
+            </Tooltip>
+            <Tooltip title="Duplicate">
+              <Button type="text" size="small" icon={<Copy size={15} />} onClick={() => handleCloneDocument(record)} />
+            </Tooltip>
+            <Popconfirm
+              title="Delete calculation?"
+              description="This will move the calculation to the Recycle Bin."
+              okText="Delete"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => handleDeleteDocument(record)}
+            >
+              <Tooltip title="Delete">
+                <Button type="text" size="small" danger icon={<Trash2 size={15} />} />
+              </Tooltip>
+            </Popconfirm>
+          </Space>
+        )
+      }
+    ];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
+              Mortgage Stamp Duty
+            </Title>
+            <Tag color="blue" style={{ borderRadius: 999, fontWeight: 600, fontSize: 12, padding: '2px 10px', margin: 0 }}>
+              ({savedList.length})
+            </Tag>
+          </div>
+          <Button type="primary" icon={<Plus size={16} />} onClick={handleNewDocument}>
+            New Document
+          </Button>
+        </div>
+
+        <Card
+          styles={{ body: { padding: 0 } }}
+          style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}
+        >
+          <div
+            style={{
+              padding: '14px 16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              borderBottom: '1px solid #f1f5f9',
+              background: '#fff'
+            }}
+          >
+            <Input
+              placeholder="Search by title, old party, property details..."
+              prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              allowClear
+              style={{ width: 320, padding: '4px 12px' }}
+            />
+            <Button icon={<RefreshCw size={14} />} onClick={fetchSavedList} loading={listLoading}>
+              Refresh
+            </Button>
+          </div>
+
+          <Table
+            className="modern-dashboard-table form-builder-list-table"
+            columns={columns}
+            dataSource={filteredList}
+            rowKey="id"
+            loading={listLoading}
+            scroll={{ x: true, y: 'calc(100vh - 320px)' }}
+            pagination={{ pageSize: 10, showSizeChanger: false }}
+            locale={{ emptyText: 'No saved Mortgage Stamp Duty calculations yet. Click "New Document" to start.' }}
+          />
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="mortgage-stamp-duty-page" style={{ maxWidth: 1240, margin: '0 auto', padding: '4px 0 24px' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList}>
+            Back
+          </Button>
           <div style={{
             width: 40, height: 40, borderRadius: 12,
             background: `linear-gradient(135deg, ${accent} 0%, ${accent}cc 100%)`,

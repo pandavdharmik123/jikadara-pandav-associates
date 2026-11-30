@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Card,
   Typography,
@@ -11,9 +11,13 @@ import {
   Divider,
   Form,
   Tag,
+  Table,
+  Popconfirm,
+  Modal,
+  Tooltip,
   message
 } from 'antd';
-import { Download, RefreshCw, Calculator, FileText, Plus, Trash2, Save, FolderOpen } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Edit3, RefreshCw, Calculator, FileText, Plus, Search, Trash2, Save, FolderOpen } from 'lucide-react';
 import { IndicTransliterate } from "@ai4bharat/indic-transliterate";
 import html2pdf from 'html2pdf.js';
 import api from '../../services/api';
@@ -44,6 +48,32 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [savedModalVisible, setSavedModalVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  // List-first workflow state
+  const [viewMode, setViewMode] = useState('list');
+  const [savedList, setSavedList] = useState([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [listSearch, setListSearch] = useState('');
+  const [isDirty, setIsDirty] = useState(false);
+  const skipNextDirtyRef = useRef(true);
+
+  const fetchSavedList = useCallback(async () => {
+    setListLoading(true);
+    try {
+      const res = await api.get('/rentAgreement');
+      setSavedList(res.data?.calculations || []);
+    } catch (err) {
+      console.error('Could not fetch rent agreement calculations:', err);
+      message.error('Failed to load Rent Agreement calculations');
+      setSavedList([]);
+    } finally {
+      setListLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSavedList();
+  }, [fetchSavedList]);
 
   // State for calculations
   const [rentAmount, setRentAmount] = useState(initialData.rentAmount ?? 0);
@@ -185,6 +215,7 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
           ? 'Calculation updated successfully'
           : 'Calculation saved to database'
       );
+      setIsDirty(false);
       setSaveModalVisible(false);
     } catch (err) {
       console.error(err);
@@ -222,6 +253,102 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
     setActiveCalculationTitle(title || '');
     localStorage.setItem('rent_agreement_active_id', id || '');
     localStorage.setItem('rent_agreement_active_title', title || '');
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+  };
+
+  const handleNewDocument = () => {
+    setRentAmount(0);
+    setYears(0);
+    setIncreasePercent(0);
+    setAgreementType('Residence');
+    setDeposit(0);
+    setGstInput(0);
+    setTaxInput(0);
+    setNoOfPages(0);
+    setAdvocateFee(0);
+    setPartyName('');
+    setCustomFields([]);
+    form.setFieldsValue({
+      rentAmount: 0,
+      years: 0,
+      increasePercent: 0,
+      agreementType: 'Residence',
+      deposit: 0,
+      gstInput: 0,
+      taxInput: 0,
+      noOfPages: 0,
+      advocateFee: 0
+    });
+    setActiveCalculationId(null);
+    setActiveCalculationTitle('');
+    localStorage.removeItem('rent_agreement_active_data');
+    localStorage.removeItem('rent_agreement_active_id');
+    localStorage.removeItem('rent_agreement_active_title');
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+    setViewMode('builder');
+  };
+
+  const handleEditDocument = async (record) => {
+    try {
+      let calcData = record.calculationData;
+      if (!calcData) {
+        const res = await api.get(`/rentAgreement/${record.id}`);
+        calcData = res.data?.calculation?.calculationData;
+      }
+      if (calcData) {
+        handleLoadCalculation(calcData, record.title, record.id);
+        setViewMode('builder');
+      } else {
+        message.error('Calculation data not found');
+      }
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to load calculation');
+    }
+  };
+
+  const handleCloneDocument = async (record) => {
+    try {
+      await api.post(`/rentAgreement/${record.id}/clone`);
+      message.success(`Duplicated "${record.title}"`);
+      fetchSavedList();
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to duplicate calculation');
+    }
+  };
+
+  const handleDeleteDocument = async (record) => {
+    try {
+      await api.delete(`/rentAgreement/${record.id}`);
+      message.success('Calculation moved to Recycle Bin');
+      fetchSavedList();
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to delete calculation');
+    }
+  };
+
+  const handleBackToList = () => {
+    if (isDirty) {
+      Modal.confirm({
+        title: 'Unsaved Changes',
+        content: 'If you go back, any unsaved changes will be lost. Do you really want to go back?',
+        okText: 'Yes, Go Back',
+        okButtonProps: { danger: true },
+        cancelText: 'Cancel',
+        onOk: () => {
+          setIsDirty(false);
+          setViewMode('list');
+          fetchSavedList();
+        }
+      });
+      return;
+    }
+    setViewMode('list');
+    fetchSavedList();
   };
 
   // Helper for formatting currency (always rounded to integer)
@@ -305,6 +432,16 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
     advocateFee,
     customFields
   };
+
+  const serializedDraft = JSON.stringify(draftPayload);
+  useEffect(() => {
+    if (viewMode !== 'builder') return;
+    if (skipNextDirtyRef.current) {
+      skipNextDirtyRef.current = false;
+      return;
+    }
+    setIsDirty(true);
+  }, [serializedDraft, viewMode]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -461,10 +598,179 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
     textAlign: 'right'
   };
 
+  if (viewMode === 'list') {
+    const filteredList = savedList.filter((item) => {
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase().trim();
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.clientName || '').toLowerCase().includes(q) ||
+        (item.agreementType || '').toLowerCase().includes(q)
+      );
+    });
+
+    const columns = [
+      {
+        title: 'Document Title',
+        dataIndex: 'title',
+        key: 'title',
+        width: 260,
+        render: (text, record) => (
+          <div>
+            <Button
+              type="link"
+              style={{
+                padding: 0,
+                fontWeight: 600,
+                height: 'auto',
+                textAlign: 'left',
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+                lineHeight: 1.35
+              }}
+              onClick={() => handleEditDocument(record)}
+            >
+              {text || 'Untitled Rent Agreement'}
+            </Button>
+            <div style={{ marginTop: 4 }}>
+              <Tag color="blue" style={{ fontSize: 11, margin: 0 }}>
+                {record.agreementType === 'Commercial' ? 'વાણિજ્ય (Commercial)' : 'રહેણાંક (Residence)'}
+              </Tag>
+            </div>
+          </div>
+        )
+      },
+      {
+        title: 'Party Name',
+        dataIndex: 'clientName',
+        key: 'clientName',
+        render: (text) => text || '-'
+      },
+      {
+        title: 'Rent Amount',
+        dataIndex: 'rentAmount',
+        key: 'rentAmount',
+        align: 'right',
+        render: (val) => <Text style={{ color: '#0f172a' }}>₹ {formatCurrency(val)}</Text>
+      },
+      {
+        title: 'Years',
+        dataIndex: 'years',
+        key: 'years',
+        align: 'center',
+        width: 80,
+        render: (val) => val ?? '-'
+      },
+      {
+        title: 'Total Cost',
+        dataIndex: 'totalCost',
+        key: 'totalCost',
+        align: 'right',
+        render: (val) => <Text strong style={{ color: '#4f46e5' }}>₹ {formatCurrency(val)}</Text>
+      },
+      {
+        title: 'Last Updated',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 120,
+        render: (val) => (val ? new Date(val).toLocaleDateString('en-GB') : '-')
+      },
+      {
+        title: 'Actions',
+        key: 'actions',
+        width: 130,
+        align: 'right',
+        render: (_, record) => (
+          <Space size={4}>
+            <Tooltip title="Edit">
+              <Button type="text" size="small" icon={<Edit3 size={15} />} onClick={() => handleEditDocument(record)} />
+            </Tooltip>
+            <Tooltip title="Duplicate">
+              <Button type="text" size="small" icon={<Copy size={15} />} onClick={() => handleCloneDocument(record)} />
+            </Tooltip>
+            <Popconfirm
+              title="Delete calculation?"
+              description="This will move the calculation to the Recycle Bin."
+              okText="Delete"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => handleDeleteDocument(record)}
+            >
+              <Tooltip title="Delete">
+                <Button type="text" size="small" danger icon={<Trash2 size={15} />} />
+              </Tooltip>
+            </Popconfirm>
+          </Space>
+        )
+      }
+    ];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
+              Rent Agreement
+            </Title>
+            <Tag color="blue" style={{ borderRadius: 999, fontWeight: 600, fontSize: 12, padding: '2px 10px', margin: 0 }}>
+              ({savedList.length})
+            </Tag>
+          </div>
+          <Button type="primary" icon={<Plus size={16} />} onClick={handleNewDocument}>
+            New Document
+          </Button>
+        </div>
+
+        <Card
+          styles={{ body: { padding: 0 } }}
+          style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}
+        >
+          <div
+            style={{
+              padding: '14px 16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              borderBottom: '1px solid #f1f5f9',
+              background: '#fff'
+            }}
+          >
+            <Input
+              placeholder="Search by title, party name, type..."
+              prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              allowClear
+              style={{ width: 320, padding: '4px 12px' }}
+            />
+            <Button icon={<RefreshCw size={14} />} onClick={fetchSavedList} loading={listLoading}>
+              Refresh
+            </Button>
+          </div>
+
+          <Table
+            className="modern-dashboard-table form-builder-list-table"
+            columns={columns}
+            dataSource={filteredList}
+            rowKey="id"
+            loading={listLoading}
+            scroll={{ x: true, y: 'calc(100vh - 320px)' }}
+            pagination={{ pageSize: 10, showSizeChanger: false }}
+            locale={{ emptyText: 'No saved Rent Agreement calculations yet. Click "New Document" to start.' }}
+          />
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: '0', maxWidth: '100%' }}>
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList}>
+            Back
+          </Button>
           <Calculator size={16} style={{ fontSize: 20, color: currentAccentColor }} />
           <Title level={4} style={{ margin: 0, color: 'var(--text-primary)' }}>Rent Agreement Calculator</Title>
           {activeCalculationTitle && (

@@ -929,11 +929,20 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
         title: 'Document Title',
         dataIndex: 'title',
         key: 'title',
+        width: 400,
         render: (text, record) => (
-          <div>
+          <div style={{ width: '100%' }}>
             <Button
               type="link"
-              style={{ padding: 0, fontWeight: 600, height: 'auto', textAlign: 'left' }}
+              style={{
+                padding: 0,
+                fontWeight: 600,
+                height: 'auto',
+                textAlign: 'left',
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+                lineHeight: 1.35
+              }}
               onClick={() => handleEditPedhinamu(record)}
             >
               {text || 'Untitled Pedhinamu'}
@@ -951,6 +960,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
         dataIndex: 'pedhinamuType',
         key: 'pedhinamuType',
         width: 150,
+        align: 'center',
         render: (val) => (
           <Tag color={val === 'ALIVE' ? 'green' : 'volcano'}>
             {val === 'ALIVE' ? 'Alive (હયાતી)' : 'Deceased (અવસાન)'}
@@ -969,13 +979,13 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
         key: 'deceasedName',
         render: (val) => val || '-'
       },
-      {
-        title: 'Last Updated',
-        dataIndex: 'updatedAt',
-        key: 'updatedAt',
-        width: 150,
-        render: (val) => (val ? new Date(val).toLocaleDateString('en-IN') : '-')
-      },
+      // {
+      //   title: 'Last Updated',
+      //   dataIndex: 'updatedAt',
+      //   key: 'updatedAt',
+      //   width: 150,
+      //   render: (val) => (val ? new Date(val).toLocaleDateString('en-IN') : '-')
+      // },
       {
         title: 'Actions',
         key: 'actions',
@@ -1061,18 +1071,6 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
           >
             <Space wrap>
               <div style={{ position: 'relative', width: 340 }}>
-                <Search
-                  size={14}
-                  style={{
-                    color: '#94a3b8',
-                    position: 'absolute',
-                    left: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    zIndex: 2,
-                    pointerEvents: 'none'
-                  }}
-                />
                 <TransliterateInput
                   placeholder="Search (English / Gujarati)..."
                   value={listSearch}
@@ -1081,8 +1079,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
                     height: 32,
                     fontSize: 14,
                     borderRadius: 6,
-                    paddingLeft: 30,
-                    paddingRight: listSearch ? 28 : 11
+                    padding: listSearch ? '4px 28px 4px 12px' : '4px 12px'
                   }}
                 />
                 {listSearch && (
@@ -1130,11 +1127,12 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
           </div>
 
           <Table
-            className="modern-dashboard-table"
+            className="modern-dashboard-table form-builder-list-table"
             columns={columns}
             dataSource={filteredList}
             rowKey="id"
             loading={listLoading}
+            scroll={{ x: true, y: 'calc(100vh - 320px)' }}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             locale={{ emptyText: 'No saved Pedhinamu documents yet. Click "Add New Pedhinamu" to start.' }}
           />

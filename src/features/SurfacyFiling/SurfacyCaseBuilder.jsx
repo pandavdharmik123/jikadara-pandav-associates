@@ -1575,7 +1575,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
               value={listSearch}
               onChange={(e) => setListSearch(e.target.value)}
-              style={{ flex: 1, minWidth: 240 }}
+              style={{ flex: 1, minWidth: 240, padding: '4px 12px' }}
               allowClear
             />
             <Select
@@ -1593,14 +1593,14 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           </div>
 
           <Table
-            className="modern-dashboard-table"
+            className="modern-dashboard-table form-builder-list-table"
             rowKey="id"
             loading={listLoading}
             dataSource={casesList}
             columns={listColumns}
             size="small"
             pagination={{ pageSize: 10 }}
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
           />
         </Card>
       </div>
