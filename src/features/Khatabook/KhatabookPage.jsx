@@ -17,6 +17,7 @@ import {
   Spin,
   Switch,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
@@ -27,8 +28,7 @@ import {
   CheckCircle2,
   Edit3,
   Eye,
-  MapPin,
-  Phone,
+  IndianRupee,
   Plus,
   Receipt,
   RefreshCw,
@@ -42,13 +42,16 @@ import dayjs from 'dayjs';
 import {
   createKhatabookUser,
   deleteKhatabookEntry,
+  deleteKhatabookPayment,
   deleteKhatabookUser,
   listKhatabookUserEntries,
+  listKhatabookUserPayments,
   listKhatabookUsers,
   updateKhatabookEntry,
   updateKhatabookUser,
   updateKhatabookUserStatus,
 } from '../../services/khatabook';
+import RecordPaymentModal from './RecordPaymentModal';
 import { formatCurrencyPrecise } from '../../utils/currency';
 import { formatISTDate } from '../../utils/istDate';
 
@@ -75,10 +78,13 @@ export default function KhatabookPage() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
 
-  // Accordion expanded keys & per-user cached entries
+  // Accordion expanded keys & per-user cached entries + payments
   const [activeKeys, setActiveKeys] = useState([]);
   const [entriesByUser, setEntriesByUser] = useState({});
   const [loadingEntriesByUser, setLoadingEntriesByUser] = useState({});
+  const [paymentsByUser, setPaymentsByUser] = useState({});
+  const [loadingPaymentsByUser, setLoadingPaymentsByUser] = useState({});
+  const [paymentModalState, setPaymentModalState] = useState(null);
 
   // Add / Edit User Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -131,19 +137,29 @@ export default function KhatabookPage() {
     async (userId) => {
       if (!userId) return;
       setLoadingEntriesByUser((prev) => ({ ...prev, [userId]: true }));
+      setLoadingPaymentsByUser((prev) => ({ ...prev, [userId]: true }));
       try {
-        const res = await listKhatabookUserEntries(userId, {
-          ...periodParams,
-          page: 1,
-          pageSize: 200,
-          sortBy: 'expenseDate',
-          sortOrder: 'desc',
-        });
-        setEntriesByUser((prev) => ({ ...prev, [userId]: res.entries || [] }));
+        const [entriesRes, paymentsRes] = await Promise.all([
+          listKhatabookUserEntries(userId, {
+            ...periodParams,
+            page: 1,
+            pageSize: 200,
+            sortBy: 'expenseDate',
+            sortOrder: 'desc',
+          }),
+          listKhatabookUserPayments(userId, {
+            ...periodParams,
+            page: 1,
+            pageSize: 200,
+          }),
+        ]);
+        setEntriesByUser((prev) => ({ ...prev, [userId]: entriesRes.entries || [] }));
+        setPaymentsByUser((prev) => ({ ...prev, [userId]: paymentsRes.payments || [] }));
       } catch (err) {
-        message.error(err?.response?.data?.error || 'Failed to load user entries');
+        message.error(err?.response?.data?.error || 'Failed to load user ledger');
       } finally {
         setLoadingEntriesByUser((prev) => ({ ...prev, [userId]: false }));
+        setLoadingPaymentsByUser((prev) => ({ ...prev, [userId]: false }));
       }
     },
     [periodParams]
@@ -156,6 +172,7 @@ export default function KhatabookPage() {
   // Reload currently expanded accordion panels whenever period changes
   useEffect(() => {
     setEntriesByUser({});
+    setPaymentsByUser({});
     activeKeys.forEach((uid) => {
       fetchEntriesForUser(uid);
     });
@@ -184,8 +201,6 @@ export default function KhatabookPage() {
     setEditingUser(record);
     form.setFieldsValue({
       name: record.name,
-      mobileNumber: record.mobileNumber || '',
-      address: record.address || '',
       description: record.description || '',
       status: record.status || 'ACTIVE',
     });
@@ -277,6 +292,17 @@ export default function KhatabookPage() {
     }
   };
 
+  const handleDeletePayment = async (payment) => {
+    try {
+      await deleteKhatabookPayment(payment.id);
+      message.success('Payment deleted');
+      fetchUsers();
+      fetchEntriesForUser(payment.khatabookUserId);
+    } catch (err) {
+      message.error(err?.response?.data?.error || 'Failed to delete payment');
+    }
+  };
+
   const activeUserOptions = useMemo(
     () =>
       users
@@ -290,28 +316,32 @@ export default function KhatabookPage() {
 
   const summaryCards = [
     {
-      title: 'Total Khatabook Users',
-      value: summary.totalUsers,
-      icon: <Users size={18} color="#4f46e5" />,
+      title: 'Total Users',
+      value: `${summary.totalUsers} (${summary.activeUsers} Active)`,
+      icon: <Users size={15} color="#4f46e5" />,
       bg: '#eef2ff',
     },
     {
-      title: 'Assigned Expenses',
-      value: summary.totalAssignedExpenses,
-      icon: <Receipt size={18} color="#0284c7" />,
+      title: 'Assigned Amount',
+      value: formatCurrencyPrecise(summary.totalAssignedAmount ?? 0),
+      icon: <Receipt size={15} color="#0284c7" />,
       bg: '#e0f2fe',
     },
     {
-      title: 'Assigned Amount',
-      value: formatCurrencyPrecise(summary.totalAssignedAmount),
-      icon: <Wallet size={18} color="#059669" />,
+      title: 'Total Paid',
+      value: formatCurrencyPrecise(summary.totalPaidAmount ?? 0),
+      icon: <Wallet size={15} color="#059669" />,
       bg: '#ecfdf5',
     },
     {
-      title: 'Total Active Users',
-      value: summary.activeUsers,
-      icon: <UserCheck size={18} color="#d97706" />,
-      bg: '#fef3c7',
+      title: Number(summary.totalPendingAmount ?? 0) < 0 ? 'Advance Paid' : 'Total Pending',
+      value: formatCurrencyPrecise(Math.abs(Number(summary.totalPendingAmount ?? 0))),
+      subtitle:
+        Number(summary.totalOpeningBalance ?? 0) !== 0
+          ? `incl. ${formatCurrencyPrecise(summary.totalOpeningBalance)} carry fwd`
+          : null,
+      icon: <IndianRupee size={15} color="#dc2626" />,
+      bg: '#fef2f2',
     },
   ];
 
@@ -403,9 +433,79 @@ export default function KhatabookPage() {
     },
   ];
 
+  const paymentColumns = [
+    {
+      title: 'Payment Date',
+      dataIndex: 'paymentDate',
+      key: 'paymentDate',
+      width: 130,
+      render: (val) => formatISTDate(val),
+    },
+    {
+      title: 'Mode',
+      dataIndex: 'paymentMode',
+      key: 'paymentMode',
+      width: 140,
+      render: (val) => <Tag color="blue">{val || 'CASH'}</Tag>,
+    },
+    {
+      title: 'Reference',
+      dataIndex: 'reference',
+      key: 'reference',
+      render: (val) => val || <Text type="secondary">—</Text>,
+    },
+    {
+      title: 'Paid Amount',
+      dataIndex: 'amount',
+      key: 'amount',
+      align: 'right',
+      width: 150,
+      render: (val) => (
+        <Text strong style={{ color: '#059669' }}>
+          {formatCurrencyPrecise(val)}
+        </Text>
+      ),
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      align: 'right',
+      width: 100,
+      render: (_, record) => (
+        <Space size={2}>
+          <Tooltip title="Edit Payment">
+            <Button
+              type="text"
+              size="small"
+              icon={<Edit3 size={14} />}
+              onClick={() => {
+                const targetUser = users.find((u) => u.id === record.khatabookUserId);
+                setPaymentModalState({ user: targetUser, editingPayment: record });
+              }}
+            />
+          </Tooltip>
+          <Popconfirm
+            title="Delete payment?"
+            description="This will recalculate the user's pending balance."
+            okText="Delete"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => handleDeletePayment(record)}
+          >
+            <Tooltip title="Delete Payment">
+              <Button type="text" size="small" danger icon={<Trash2 size={14} />} />
+            </Tooltip>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
   const accordionItems = users.map((user) => {
     const userEntries = entriesByUser[user.id] || [];
-    const isPanelLoading = Boolean(loadingEntriesByUser[user.id]);
+    const userPayments = paymentsByUser[user.id] || [];
+    const isPanelLoading = Boolean(loadingEntriesByUser[user.id] || loadingPaymentsByUser[user.id]);
+    const hasLinkedRecords = (user.totalEntries ?? 0) > 0 || (user.totalPayments ?? 0) > 0;
+    const pendingAmount = Number(user.pendingAmount ?? 0);
 
     return {
       key: user.id,
@@ -428,31 +528,43 @@ export default function KhatabookPage() {
             <Tag color={user.status === 'ACTIVE' ? 'green' : 'default'} style={{ margin: 0 }}>
               {user.status === 'ACTIVE' ? 'Active' : 'Inactive'}
             </Tag>
-            {user.mobileNumber && (
-              <Text type="secondary" style={{ fontSize: 12.5 }}>
-                <Phone size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                {user.mobileNumber}
-              </Text>
-            )}
-            {user.address && (
-              <Text type="secondary" style={{ fontSize: 12.5 }}>
-                <MapPin size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                {user.address}
-              </Text>
-            )}
           </div>
 
           <Space
-            size={12}
+            size={8}
             wrap
             onClick={(e) => e.stopPropagation()}
           >
+            {Number(user.openingBalance ?? 0) !== 0 && (
+              <Tag color="orange" style={{ margin: 0, fontWeight: 600 }}>
+                {Number(user.openingBalance) < 0
+                  ? `Prev Adv: ${formatCurrencyPrecise(Math.abs(Number(user.openingBalance)))}`
+                  : `Carry Fwd: ${formatCurrencyPrecise(user.openingBalance)}`}
+              </Tag>
+            )}
             <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
-              {user.totalEntries ?? 0} {user.totalEntries === 1 ? 'Entry' : 'Entries'}
+              {user.totalEntries ?? 0} {user.totalEntries === 1 ? 'Entry' : 'Entries'} · {formatCurrencyPrecise(user.totalAmount ?? 0)}
             </Tag>
-            <Text strong style={{ color: '#059669', fontSize: 14, minWidth: 95, textAlign: 'right' }}>
-              {formatCurrencyPrecise(user.totalAmount ?? 0)}
-            </Text>
+            <Tag color="green" style={{ margin: 0, fontWeight: 600 }}>
+              Paid: {formatCurrencyPrecise(user.totalPaid ?? 0)}
+            </Tag>
+            <Tag
+              color={pendingAmount > 0 ? 'red' : 'success'}
+              style={{ margin: 0, fontWeight: 700 }}
+            >
+              {pendingAmount < 0
+                ? `Advance: ${formatCurrencyPrecise(Math.abs(pendingAmount))}`
+                : `Pending: ${formatCurrencyPrecise(pendingAmount)}`}
+            </Tag>
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              icon={<IndianRupee size={13} />}
+              onClick={() => setPaymentModalState({ user, editingPayment: null })}
+            >
+              Pay
+            </Button>
             <Space size={4}>
               <Tooltip title="Open Full Khatabook Details">
                 <Button
@@ -480,18 +592,18 @@ export default function KhatabookPage() {
               <Popconfirm
                 title="Delete Khatabook user?"
                 description={
-                  user.totalEntries > 0
-                    ? 'Users with assigned entries cannot be deleted. Deactivate instead.'
+                  hasLinkedRecords
+                    ? 'Users with assigned entries or payments cannot be deleted. Deactivate instead.'
                     : 'This will permanently delete this Khatabook user.'
                 }
                 okText="Delete"
-                okButtonProps={{ danger: true, disabled: user.totalEntries > 0 }}
+                okButtonProps={{ danger: true, disabled: hasLinkedRecords }}
                 onConfirm={() => handleDeleteUser(user)}
               >
                 <Tooltip
                   title={
-                    user.totalEntries > 0
-                      ? 'Cannot delete user with assigned entries'
+                    hasLinkedRecords
+                      ? 'Cannot delete user with assigned entries or payments'
                       : 'Delete User'
                   }
                 >
@@ -500,7 +612,7 @@ export default function KhatabookPage() {
                     size="small"
                     danger
                     icon={<Trash2 size={15} />}
-                    disabled={user.totalEntries > 0}
+                    disabled={hasLinkedRecords}
                   />
                 </Tooltip>
               </Popconfirm>
@@ -513,17 +625,47 @@ export default function KhatabookPage() {
           <Spin />
         </div>
       ) : (
-        <Table
-          className="modern-dashboard-table"
-          columns={entryColumns}
-          dataSource={userEntries}
-          rowKey="id"
+        <Tabs
           size="small"
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-          locale={{
-            emptyText: 'No Khatabook records for this user in the selected period.',
-          }}
+          tabBarStyle={{ paddingInline: 16, marginBottom: 0, background: '#f8fafc' }}
+          items={[
+            {
+              key: 'entries',
+              label: `Assigned Expenses (${userEntries.length})`,
+              children: (
+                <Table
+                  className="modern-dashboard-table"
+                  columns={entryColumns}
+                  dataSource={userEntries}
+                  rowKey="id"
+                  size="small"
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                  locale={{
+                    emptyText: 'No Khatabook records for this user in the selected period.',
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'payments',
+              label: `Payments (${userPayments.length})`,
+              children: (
+                <Table
+                  className="modern-dashboard-table"
+                  columns={paymentColumns}
+                  dataSource={userPayments}
+                  rowKey="id"
+                  size="small"
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                  locale={{
+                    emptyText: 'No payments recorded for this user in the selected period.',
+                  }}
+                />
+              ),
+            },
+          ]}
         />
       ),
     };
@@ -598,36 +740,52 @@ export default function KhatabookPage() {
       </div>
 
       {/* Summary Cards */}
-      <Row gutter={[14, 14]}>
+      <Row gutter={[10, 10]}>
         {summaryCards.map((card) => (
           <Col xs={24} sm={12} lg={6} key={card.title}>
             <Card
               bordered={false}
               style={{
-                borderRadius: 12,
+                borderRadius: 10,
                 border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+                height: '100%',
               }}
-              styles={{ body: { padding: '16px 18px' } }}
+              styles={{ body: { padding: '10px 14px' } }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <Text type="secondary" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', lineHeight: 1.2 }}>
                     {card.title}
                   </Text>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>
-                    {card.value}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 6,
+                      flexWrap: 'wrap',
+                      marginTop: 3,
+                    }}
+                  >
+                    <span style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                      {card.value}
+                    </span>
+                    {card.subtitle && (
+                      <Text type="secondary" style={{ fontSize: 11, lineHeight: 1.2 }}>
+                        ({card.subtitle})
+                      </Text>
+                    )}
                   </div>
                 </div>
                 <div
                   style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 10,
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
                     background: card.bg,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
                   {card.icon}
@@ -657,7 +815,7 @@ export default function KhatabookPage() {
         >
           <Space wrap>
             <Input
-              placeholder="Search user name, mobile, address..."
+              placeholder="Search user name, description..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -759,14 +917,6 @@ export default function KhatabookPage() {
             <Input placeholder="Enter full name" maxLength={120} />
           </Form.Item>
 
-          <Form.Item name="mobileNumber" label="Mobile Number">
-            <Input placeholder="Optional mobile number" maxLength={20} />
-          </Form.Item>
-
-          <Form.Item name="address" label="Address">
-            <Input.TextArea rows={2} placeholder="Optional address" maxLength={300} />
-          </Form.Item>
-
           <Form.Item name="description" label="Description">
             <Input.TextArea rows={2} placeholder="Optional notes / description" maxLength={300} />
           </Form.Item>
@@ -808,6 +958,20 @@ export default function KhatabookPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* Record / Edit Payment Modal */}
+      <RecordPaymentModal
+        open={Boolean(paymentModalState)}
+        user={paymentModalState?.user || null}
+        editingPayment={paymentModalState?.editingPayment || null}
+        onClose={() => setPaymentModalState(null)}
+        onSaved={() => {
+          fetchUsers();
+          if (paymentModalState?.user?.id) {
+            fetchEntriesForUser(paymentModalState.user.id);
+          }
+        }}
+      />
     </div>
   );
 }

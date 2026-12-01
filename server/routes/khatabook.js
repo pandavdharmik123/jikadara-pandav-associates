@@ -3,16 +3,20 @@ import requireAuth from '../middleware/requireAuth.js';
 import {
   KhatabookError,
   assignExpenseToKhatabook,
+  createKhatabookPayment,
   createKhatabookUser,
   deleteKhatabookEntry,
+  deleteKhatabookPayment,
   deleteKhatabookUser,
   getExpenseAssignment,
   getExpenseAssignmentsBatch,
   getKhatabookEntry,
   getKhatabookUser,
   listKhatabookUserEntries,
+  listKhatabookUserPayments,
   listKhatabookUsers,
   updateKhatabookEntry,
+  updateKhatabookPayment,
   updateKhatabookUser,
   updateKhatabookUserStatus,
 } from '../services/khatabook.js';
@@ -189,6 +193,64 @@ router.delete('/entries/:entryId', requireAuth, requireKhatabookAccess(false), a
     res.json(result);
   } catch (err) {
     handleError(res, err, 'Failed to delete Khatabook entry');
+  }
+});
+
+// ─── Khatabook Payments (Paid / Pending Tracking) ─────────────────────────────
+
+router.get('/users/:id/payments', requireAuth, requireKhatabookAccess(false), async (req, res) => {
+  try {
+    const result = await listKhatabookUserPayments({
+      ownerUserId: req.user.id,
+      khatabookUserId: req.params.id,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      month: req.query.month,
+      year: req.query.year,
+      page: req.query.page,
+      pageSize: req.query.pageSize,
+    });
+    res.json(result);
+  } catch (err) {
+    handleError(res, err, 'Failed to fetch Khatabook payments');
+  }
+});
+
+router.post('/users/:id/payments', requireAuth, requireKhatabookAccess(false), async (req, res) => {
+  try {
+    const payment = await createKhatabookPayment({
+      ownerUserId: req.user.id,
+      khatabookUserId: req.params.id,
+      payload: req.body,
+    });
+    res.status(201).json({ payment });
+  } catch (err) {
+    handleError(res, err, 'Failed to record Khatabook payment');
+  }
+});
+
+router.put('/payments/:paymentId', requireAuth, requireKhatabookAccess(false), async (req, res) => {
+  try {
+    const payment = await updateKhatabookPayment({
+      ownerUserId: req.user.id,
+      paymentId: req.params.paymentId,
+      payload: req.body,
+    });
+    res.json({ payment });
+  } catch (err) {
+    handleError(res, err, 'Failed to update Khatabook payment');
+  }
+});
+
+router.delete('/payments/:paymentId', requireAuth, requireKhatabookAccess(false), async (req, res) => {
+  try {
+    const result = await deleteKhatabookPayment({
+      ownerUserId: req.user.id,
+      paymentId: req.params.paymentId,
+    });
+    res.json(result);
+  } catch (err) {
+    handleError(res, err, 'Failed to delete Khatabook payment');
   }
 });
 

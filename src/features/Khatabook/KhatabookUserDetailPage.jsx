@@ -13,6 +13,7 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
@@ -23,8 +24,7 @@ import {
   Download,
   Edit3,
   FileSpreadsheet,
-  MapPin,
-  Phone,
+  IndianRupee,
   RefreshCw,
   Search,
   Trash2,
@@ -34,10 +34,13 @@ import dayjs from 'dayjs';
 import html2pdf from 'html2pdf.js';
 import {
   deleteKhatabookEntry,
+  deleteKhatabookPayment,
   listKhatabookUserEntries,
+  listKhatabookUserPayments,
   listKhatabookUsers,
   updateKhatabookEntry,
 } from '../../services/khatabook';
+import RecordPaymentModal from './RecordPaymentModal';
 import { formatCurrencyPrecise } from '../../utils/currency';
 import { formatISTDate } from '../../utils/istDate';
 
@@ -69,12 +72,17 @@ export default function KhatabookUserDetailPage() {
   const [activeUsers, setActiveUsers] = useState([]);
   const [savingEntry, setSavingEntry] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [payments, setPayments] = useState([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
   const [form] = Form.useForm();
 
   const fetchEntries = useCallback(
     async (page = pagination.page, pageSize = pagination.pageSize) => {
       if (!id) return;
       setLoading(true);
+      setPaymentsLoading(true);
       try {
         const params = {
           page,
@@ -82,26 +90,37 @@ export default function KhatabookUserDetailPage() {
           sortBy,
           sortOrder,
         };
+        const payParams = { page: 1, pageSize: 200 };
         if (search.trim()) params.search = search.trim();
         if (dateRange && dateRange[0] && dateRange[1]) {
           params.startDate = dateRange[0].format('YYYY-MM-DD');
           params.endDate = dateRange[1].format('YYYY-MM-DD');
+          payParams.startDate = params.startDate;
+          payParams.endDate = params.endDate;
         } else if (monthFilter) {
           params.month = monthFilter.month() + 1;
           params.year = monthFilter.year();
+          payParams.month = params.month;
+          payParams.year = params.year;
         } else if (yearFilter) {
           params.year = yearFilter.year();
+          payParams.year = params.year;
         }
 
-        const res = await listKhatabookUserEntries(id, params);
+        const [res, payRes] = await Promise.all([
+          listKhatabookUserEntries(id, params),
+          listKhatabookUserPayments(id, payParams),
+        ]);
         setKbUser(res.user);
         setEntries(res.entries || []);
         setPagination(res.pagination || { page, pageSize, total: 0 });
         setFilteredSummary(res.filteredSummary || { totalEntries: 0, totalAmount: 0 });
+        setPayments(payRes.payments || []);
       } catch (err) {
-        message.error(err?.response?.data?.error || 'Failed to load Khatabook entries');
+        message.error(err?.response?.data?.error || 'Failed to load Khatabook ledger');
       } finally {
         setLoading(false);
+        setPaymentsLoading(false);
       }
     },
     [id, search, dateRange, monthFilter, yearFilter, sortBy, sortOrder, pagination.page, pagination.pageSize]
@@ -337,6 +356,15 @@ export default function KhatabookUserDetailPage() {
         </Space>
 
         <Space wrap>
+          <Button
+            icon={<IndianRupee size={14} />}
+            onClick={() => {
+              setEditingPayment(null);
+              setPaymentModalOpen(true);
+            }}
+          >
+            Record Payment
+          </Button>
           <Button icon={<FileSpreadsheet size={14} />} onClick={handleExportCsv}>
             Export Excel (CSV)
           </Button>
@@ -359,7 +387,7 @@ export default function KhatabookUserDetailPage() {
           styles={{ body: { padding: '16px 20px' } }}
         >
           <Row gutter={[16, 12]} align="middle">
-            <Col xs={24} md={14}>
+            <Col xs={24} md={9}>
               <Space direction="vertical" size={4}>
                 <Space size={8}>
                   <User size={15} color="#4f46e5" />
@@ -367,32 +395,51 @@ export default function KhatabookUserDetailPage() {
                     {kbUser?.name || '—'}
                   </Text>
                 </Space>
-                <Space wrap size={16} style={{ color: '#64748b', fontSize: 13 }}>
-                  <span>
-                    <Phone size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                    {kbUser?.mobileNumber || 'No mobile'}
-                  </span>
-                  <span>
-                    <MapPin size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                    {kbUser?.address || 'No address'}
-                  </span>
-                </Space>
+                {kbUser?.description && (
+                  <Text type="secondary" style={{ fontSize: 13 }}>
+                    {kbUser.description}
+                  </Text>
+                )}
               </Space>
             </Col>
-            <Col xs={12} md={5}>
+            <Col xs={12} sm={6} md={3}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                Total Assigned Entries
+                Entries
               </Text>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
-                {filteredSummary.totalEntries}
+                {kbUser?.totalEntries ?? filteredSummary.totalEntries}
               </div>
             </Col>
-            <Col xs={12} md={5}>
+            <Col xs={12} sm={6} md={4}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                Total Assigned Amount
+                {Number(kbUser?.openingBalance ?? 0) !== 0
+                  ? `Assigned (+ ${formatCurrencyPrecise(kbUser.openingBalance)} Carry Fwd)`
+                  : 'Total Assigned'}
+              </Text>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#0284c7' }}>
+                {formatCurrencyPrecise(kbUser?.totalAmount ?? filteredSummary.totalAmount)}
+              </div>
+            </Col>
+            <Col xs={12} sm={6} md={4}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Total Paid
               </Text>
               <div style={{ fontSize: 20, fontWeight: 700, color: '#059669' }}>
-                {formatCurrencyPrecise(filteredSummary.totalAmount)}
+                {formatCurrencyPrecise(kbUser?.totalPaid ?? 0)}
+              </div>
+            </Col>
+            <Col xs={12} sm={6} md={4}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {Number(kbUser?.pendingAmount ?? 0) < 0 ? 'Advance' : 'Pending'}
+              </Text>
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: Number(kbUser?.pendingAmount ?? 0) > 0 ? '#dc2626' : '#059669',
+                }}
+              >
+                {formatCurrencyPrecise(Math.abs(Number(kbUser?.pendingAmount ?? 0)))}
               </div>
             </Col>
           </Row>
@@ -474,33 +521,137 @@ export default function KhatabookUserDetailPage() {
             </Button>
           </div>
 
-          <Table
-            className="modern-dashboard-table form-builder-list-table"
-            columns={columns}
-            dataSource={entries}
-            rowKey="id"
-            loading={loading}
-            scroll={{ x: true, y: 'calc(100vh - 380px)' }}
-            onChange={(pag, _filters, sorter) => {
-              const nextSortBy = sorter?.field === 'amount' ? 'amount' : 'expenseDate';
-              const nextSortOrder = sorter?.order === 'ascend' ? 'asc' : 'desc';
-              if (sorter?.field) {
-                setSortBy(nextSortBy);
-                setSortOrder(nextSortOrder);
-              }
-              fetchEntries(pag.current || 1, pag.pageSize || 10);
-            }}
-            pagination={{
-              current: pagination.page,
-              pageSize: pagination.pageSize,
-              total: pagination.total,
-              showSizeChanger: true,
-              pageSizeOptions: ['10', '20', '50', '100'],
-            }}
-            locale={{ emptyText: 'No assigned Khatabook entries found for this user.' }}
+          <Tabs
+            tabBarStyle={{ paddingInline: 16, marginBottom: 0, background: '#f8fafc' }}
+            items={[
+              {
+                key: 'entries',
+                label: `Assigned Expenses (${pagination.total})`,
+                children: (
+                  <Table
+                    className="modern-dashboard-table form-builder-list-table"
+                    columns={columns}
+                    dataSource={entries}
+                    rowKey="id"
+                    loading={loading}
+                    scroll={{ x: true, y: 'calc(100vh - 380px)' }}
+                    onChange={(pag, _filters, sorter) => {
+                      const nextSortBy = sorter?.field === 'amount' ? 'amount' : 'expenseDate';
+                      const nextSortOrder = sorter?.order === 'ascend' ? 'asc' : 'desc';
+                      if (sorter?.field) {
+                        setSortBy(nextSortBy);
+                        setSortOrder(nextSortOrder);
+                      }
+                      fetchEntries(pag.current || 1, pag.pageSize || 10);
+                    }}
+                    pagination={{
+                      current: pagination.page,
+                      pageSize: pagination.pageSize,
+                      total: pagination.total,
+                      showSizeChanger: true,
+                      pageSizeOptions: ['10', '20', '50', '100'],
+                    }}
+                    locale={{ emptyText: 'No assigned Khatabook entries found for this user.' }}
+                  />
+                ),
+              },
+              {
+                key: 'payments',
+                label: `Payments (${payments.length})`,
+                children: (
+                  <Table
+                    className="modern-dashboard-table form-builder-list-table"
+                    rowKey="id"
+                    loading={paymentsLoading}
+                    dataSource={payments}
+                    scroll={{ x: true, y: 'calc(100vh - 380px)' }}
+                    pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                    locale={{ emptyText: 'No payments recorded for this user yet.' }}
+                    columns={[
+                      {
+                        title: 'Payment Date',
+                        dataIndex: 'paymentDate',
+                        key: 'paymentDate',
+                        width: 130,
+                        render: (val) => formatISTDate(val),
+                      },
+                      {
+                        title: 'Mode',
+                        dataIndex: 'paymentMode',
+                        key: 'paymentMode',
+                        width: 140,
+                        render: (val) => <Tag color="blue">{val || 'CASH'}</Tag>,
+                      },
+                      {
+                        title: 'Reference',
+                        dataIndex: 'reference',
+                        key: 'reference',
+                        render: (val) => val || <Text type="secondary">—</Text>,
+                      },
+                      {
+                        title: 'Paid Amount',
+                        dataIndex: 'amount',
+                        key: 'amount',
+                        align: 'right',
+                        width: 150,
+                        render: (val) => (
+                          <Text strong style={{ color: '#059669' }}>
+                            {formatCurrencyPrecise(val)}
+                          </Text>
+                        ),
+                      },
+                      {
+                        title: 'Actions',
+                        key: 'actions',
+                        align: 'right',
+                        width: 100,
+                        render: (_, record) => (
+                          <Space size={2}>
+                            <Tooltip title="Edit Payment">
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<Edit3 size={14} />}
+                                onClick={() => {
+                                  setEditingPayment(record);
+                                  setPaymentModalOpen(true);
+                                }}
+                              />
+                            </Tooltip>
+                            <Popconfirm
+                              title="Delete payment?"
+                              okText="Delete"
+                              okButtonProps={{ danger: true }}
+                              onConfirm={async () => {
+                                await deleteKhatabookPayment(record.id);
+                                message.success('Payment deleted');
+                                fetchEntries(pagination.page, pagination.pageSize);
+                              }}
+                            >
+                              <Tooltip title="Delete Payment">
+                                <Button type="text" size="small" danger icon={<Trash2 size={14} />} />
+                              </Tooltip>
+                            </Popconfirm>
+                          </Space>
+                        ),
+                      },
+                    ]}
+                  />
+                ),
+              },
+            ]}
           />
         </Card>
       </div>
+
+      {/* Record / Edit Payment Modal */}
+      <RecordPaymentModal
+        open={paymentModalOpen}
+        user={kbUser}
+        editingPayment={editingPayment}
+        onClose={() => setPaymentModalOpen(false)}
+        onSaved={() => fetchEntries(pagination.page, pagination.pageSize)}
+      />
 
       {/* Edit Entry / Notes Modal */}
       <Modal

@@ -112,12 +112,22 @@ export async function listKhatabookUsers({ ownerUserId, status, search, month, y
   }
 
   const entryWhere = { ownerUserId };
+  const paymentWhere = { ownerUserId };
   const dateRange = buildPeriodDateRange({ month, year });
   if (dateRange) {
     entryWhere.expenseDate = dateRange;
+    paymentWhere.paymentDate = dateRange;
   }
 
-  const [users, groupedEntries, allUsersCount, activeUsersCount] = await Promise.all([
+  const [
+    users,
+    groupedEntries,
+    groupedPayments,
+    prevGroupedEntries,
+    prevGroupedPayments,
+    allUsersCount,
+    activeUsersCount,
+  ] = await Promise.all([
     prisma.khatabookUser.findMany({
       where,
       orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
@@ -128,6 +138,26 @@ export async function listKhatabookUsers({ ownerUserId, status, search, month, y
       _count: { _all: true },
       _sum: { amount: true },
     }),
+    prisma.khatabookPayment.groupBy({
+      by: ['khatabookUserId'],
+      where: paymentWhere,
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    dateRange?.gte
+      ? prisma.khatabookEntry.groupBy({
+          by: ['khatabookUserId'],
+          where: { ownerUserId, expenseDate: { lt: dateRange.gte } },
+          _sum: { amount: true },
+        })
+      : Promise.resolve([]),
+    dateRange?.gte
+      ? prisma.khatabookPayment.groupBy({
+          by: ['khatabookUserId'],
+          where: { ownerUserId, paymentDate: { lt: dateRange.gte } },
+          _sum: { amount: true },
+        })
+      : Promise.resolve([]),
     prisma.khatabookUser.count({ where: { ownerUserId, isDeleted: false } }),
     prisma.khatabookUser.count({ where: { ownerUserId, isDeleted: false, status: 'ACTIVE' } }),
   ]);
@@ -144,12 +174,42 @@ export async function listKhatabookUsers({ ownerUserId, status, search, month, y
     totalAssignedAmount = roundCurrency(totalAssignedAmount + sum);
   }
 
+  const paymentStatsMap = new Map();
+  let totalPaidAmount = 0;
+
+  for (const g of groupedPayments) {
+    const count = g._count._all;
+    const sum = roundCurrency(g._sum.amount);
+    paymentStatsMap.set(g.khatabookUserId, { totalPayments: count, totalPaid: sum });
+    totalPaidAmount = roundCurrency(totalPaidAmount + sum);
+  }
+
+  const prevAssignedMap = new Map();
+  for (const g of prevGroupedEntries) {
+    prevAssignedMap.set(g.khatabookUserId, roundCurrency(g._sum.amount));
+  }
+  const prevPaidMap = new Map();
+  for (const g of prevGroupedPayments) {
+    prevPaidMap.set(g.khatabookUserId, roundCurrency(g._sum.amount));
+  }
+
+  let totalOpeningBalance = 0;
   const enrichedUsers = users.map((u) => {
     const stats = statsMap.get(u.id) || { totalEntries: 0, totalAmount: 0 };
+    const pStats = paymentStatsMap.get(u.id) || { totalPayments: 0, totalPaid: 0 };
+    const prevAssigned = prevAssignedMap.get(u.id) || 0;
+    const prevPaid = prevPaidMap.get(u.id) || 0;
+    const openingBalance = roundCurrency(prevAssigned - prevPaid);
+    totalOpeningBalance = roundCurrency(totalOpeningBalance + openingBalance);
+
     return {
       ...u,
+      openingBalance,
       totalEntries: stats.totalEntries,
       totalAmount: stats.totalAmount,
+      totalPayments: pStats.totalPayments,
+      totalPaid: pStats.totalPaid,
+      pendingAmount: roundCurrency(openingBalance + stats.totalAmount - pStats.totalPaid),
     };
   });
 
@@ -158,8 +218,13 @@ export async function listKhatabookUsers({ ownerUserId, status, search, month, y
     summary: {
       totalUsers: allUsersCount,
       activeUsers: activeUsersCount,
+      totalOpeningBalance,
       totalAssignedExpenses,
       totalAssignedAmount,
+      totalPaidAmount,
+      totalPendingAmount: roundCurrency(
+        totalOpeningBalance + totalAssignedAmount - totalPaidAmount
+      ),
     },
   };
 }
@@ -188,10 +253,17 @@ export async function createKhatabookUser({ ownerUserId, payload }) {
     },
   });
 
-  return { ...user, totalEntries: 0, totalAmount: 0 };
+  return {
+    ...user,
+    totalEntries: 0,
+    totalAmount: 0,
+    totalPayments: 0,
+    totalPaid: 0,
+    pendingAmount: 0,
+  };
 }
 
-export async function getKhatabookUser({ ownerUserId, id }) {
+export async function getKhatabookUser({ ownerUserId, id, startDate, endDate, month, year }) {
   const userId = assertUuid(id, 'Khatabook user ID');
   const user = await prisma.khatabookUser.findFirst({
     where: { id: userId, ownerUserId, isDeleted: false },
@@ -201,16 +273,55 @@ export async function getKhatabookUser({ ownerUserId, id }) {
     throw new KhatabookError('Khatabook user not found', 404);
   }
 
-  const agg = await prisma.khatabookEntry.aggregate({
-    where: { ownerUserId, khatabookUserId: userId },
-    _count: { _all: true },
-    _sum: { amount: true },
-  });
+  const dateRange = buildPeriodDateRange({ startDate, endDate, month, year });
+
+  const [agg, payAgg, prevAgg, prevPayAgg] = await Promise.all([
+    prisma.khatabookEntry.aggregate({
+      where: {
+        ownerUserId,
+        khatabookUserId: userId,
+        ...(dateRange ? { expenseDate: dateRange } : {}),
+      },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    prisma.khatabookPayment.aggregate({
+      where: {
+        ownerUserId,
+        khatabookUserId: userId,
+        ...(dateRange ? { paymentDate: dateRange } : {}),
+      },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    dateRange?.gte
+      ? prisma.khatabookEntry.aggregate({
+          where: { ownerUserId, khatabookUserId: userId, expenseDate: { lt: dateRange.gte } },
+          _sum: { amount: true },
+        })
+      : Promise.resolve({ _sum: { amount: 0 } }),
+    dateRange?.gte
+      ? prisma.khatabookPayment.aggregate({
+          where: { ownerUserId, khatabookUserId: userId, paymentDate: { lt: dateRange.gte } },
+          _sum: { amount: true },
+        })
+      : Promise.resolve({ _sum: { amount: 0 } }),
+  ]);
+
+  const openingBalance = roundCurrency(
+    roundCurrency(prevAgg._sum.amount) - roundCurrency(prevPayAgg._sum.amount)
+  );
+  const totalAmount = roundCurrency(agg._sum.amount);
+  const totalPaid = roundCurrency(payAgg._sum.amount);
 
   return {
     ...user,
+    openingBalance,
     totalEntries: agg._count._all,
-    totalAmount: roundCurrency(agg._sum.amount),
+    totalAmount,
+    totalPayments: payAgg._count._all,
+    totalPaid,
+    pendingAmount: roundCurrency(openingBalance + totalAmount - totalPaid),
   };
 }
 
@@ -306,18 +417,180 @@ export async function deleteKhatabookUser({ ownerUserId, id }) {
     throw new KhatabookError('Khatabook user not found', 404);
   }
 
-  const entriesCount = await prisma.khatabookEntry.count({
-    where: { ownerUserId, khatabookUserId: userId },
-  });
+  const [entriesCount, paymentsCount] = await Promise.all([
+    prisma.khatabookEntry.count({
+      where: { ownerUserId, khatabookUserId: userId },
+    }),
+    prisma.khatabookPayment.count({
+      where: { ownerUserId, khatabookUserId: userId },
+    }),
+  ]);
 
-  if (entriesCount > 0) {
+  if (entriesCount > 0 || paymentsCount > 0) {
     throw new KhatabookError(
-      `Cannot delete "${existing.name}" because ${entriesCount} assigned expense entr${entriesCount === 1 ? 'y exists' : 'ies exist'}. Deactivate the user instead.`,
+      `Cannot delete "${existing.name}" because existing Khatabook entries or payments are linked. Deactivate the user instead.`,
       409
     );
   }
 
   await prisma.khatabookUser.delete({ where: { id: userId } });
+  return { success: true };
+}
+
+const VALID_PAYMENT_MODES = new Set(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']);
+
+function serializePayment(payment) {
+  return {
+    ...payment,
+    amount: roundCurrency(payment.amount),
+  };
+}
+
+export async function listKhatabookUserPayments({
+  ownerUserId,
+  khatabookUserId,
+  startDate,
+  endDate,
+  month,
+  year,
+  page = 1,
+  pageSize = 50,
+}) {
+  const userId = assertUuid(khatabookUserId, 'Khatabook user ID');
+  const user = await getKhatabookUser({
+    ownerUserId,
+    id: userId,
+    startDate,
+    endDate,
+    month,
+    year,
+  });
+
+  const where = {
+    ownerUserId,
+    khatabookUserId: userId,
+  };
+
+  const dateRange = buildPeriodDateRange({ startDate, endDate, month, year });
+  if (dateRange) {
+    where.paymentDate = dateRange;
+  }
+
+  const safePage = Math.max(1, Number(page) || 1);
+  const safePageSize = Math.min(500, Math.max(1, Number(pageSize) || 50));
+
+  const [payments, totalCount, filteredAgg] = await Promise.all([
+    prisma.khatabookPayment.findMany({
+      where,
+      orderBy: [{ paymentDate: 'desc' }, { createdAt: 'desc' }],
+      skip: (safePage - 1) * safePageSize,
+      take: safePageSize,
+    }),
+    prisma.khatabookPayment.count({ where }),
+    prisma.khatabookPayment.aggregate({
+      where,
+      _sum: { amount: true },
+    }),
+  ]);
+
+  return {
+    user,
+    payments: payments.map(serializePayment),
+    pagination: {
+      page: safePage,
+      pageSize: safePageSize,
+      total: totalCount,
+    },
+    filteredSummary: {
+      totalPayments: totalCount,
+      totalPaid: roundCurrency(filteredAgg._sum.amount),
+    },
+  };
+}
+
+export async function createKhatabookPayment({ ownerUserId, khatabookUserId, payload }) {
+  const userId = assertUuid(khatabookUserId, 'Khatabook user ID');
+  const kbUser = await prisma.khatabookUser.findFirst({
+    where: { id: userId, ownerUserId, isDeleted: false },
+  });
+  if (!kbUser) {
+    throw new KhatabookError('Khatabook user not found', 404);
+  }
+
+  const amount = roundCurrency(payload?.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new KhatabookError('Payment amount must be greater than zero', 400);
+  }
+
+  const rawDate = payload?.paymentDate;
+  if (!rawDate) {
+    throw new KhatabookError('Payment date is required', 400);
+  }
+  const paymentDate = startOfDayIST(rawDate);
+  const paymentMode = VALID_PAYMENT_MODES.has(payload?.paymentMode)
+    ? payload.paymentMode
+    : 'CASH';
+  const reference = normalizeOptionalString(payload?.reference);
+
+  const payment = await prisma.khatabookPayment.create({
+    data: {
+      ownerUserId,
+      khatabookUserId: userId,
+      amount,
+      paymentDate,
+      paymentMode,
+      reference,
+    },
+  });
+
+  return serializePayment(payment);
+}
+
+export async function updateKhatabookPayment({ ownerUserId, paymentId, payload }) {
+  const id = assertUuid(paymentId, 'payment ID');
+  const existing = await prisma.khatabookPayment.findFirst({
+    where: { id, ownerUserId },
+  });
+  if (!existing) {
+    throw new KhatabookError('Khatabook payment not found', 404);
+  }
+
+  const updateData = {};
+  if (payload?.amount !== undefined) {
+    const amount = roundCurrency(payload.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new KhatabookError('Payment amount must be greater than zero', 400);
+    }
+    updateData.amount = amount;
+  }
+  if (payload?.paymentDate !== undefined) {
+    updateData.paymentDate = startOfDayIST(payload.paymentDate);
+  }
+  if (payload?.paymentMode !== undefined && VALID_PAYMENT_MODES.has(payload.paymentMode)) {
+    updateData.paymentMode = payload.paymentMode;
+  }
+  if (payload?.reference !== undefined) {
+    updateData.reference = normalizeOptionalString(payload.reference);
+  }
+
+  const updated = await prisma.khatabookPayment.update({
+    where: { id },
+    data: updateData,
+  });
+
+  return serializePayment(updated);
+}
+
+export async function deleteKhatabookPayment({ ownerUserId, paymentId }) {
+  const id = assertUuid(paymentId, 'payment ID');
+  const existing = await prisma.khatabookPayment.findFirst({
+    where: { id, ownerUserId },
+  });
+  if (!existing) {
+    throw new KhatabookError('Khatabook payment not found', 404);
+  }
+
+  await prisma.khatabookPayment.delete({ where: { id } });
   return { success: true };
 }
 
@@ -335,7 +608,14 @@ export async function listKhatabookUserEntries({
   pageSize = 10,
 }) {
   const userId = assertUuid(khatabookUserId, 'Khatabook user ID');
-  const user = await getKhatabookUser({ ownerUserId, id: userId });
+  const user = await getKhatabookUser({
+    ownerUserId,
+    id: userId,
+    startDate,
+    endDate,
+    month,
+    year,
+  });
 
   const where = {
     ownerUserId,

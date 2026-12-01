@@ -4,13 +4,18 @@ import prisma from '../lib/prisma.js';
 import {
   KhatabookError,
   assignExpenseToKhatabook,
+  createKhatabookPayment,
   createKhatabookUser,
   deleteKhatabookEntry,
+  deleteKhatabookPayment,
   deleteKhatabookUser,
   getExpenseAssignment,
+  getKhatabookUser,
   listKhatabookUserEntries,
+  listKhatabookUserPayments,
   listKhatabookUsers,
   updateKhatabookEntry,
+  updateKhatabookPayment,
   updateKhatabookUser,
   updateKhatabookUserStatus,
 } from '../services/khatabook.js';
@@ -203,7 +208,38 @@ async function run() {
     const usersSummary = await listKhatabookUsers({ ownerUserId });
     assert.ok(usersSummary.summary.totalUsers >= 1);
 
-    console.log('✅ All Khatabook user, assignment, concurrency, and data-isolation tests passed!');
+    // 7. Payment (Paid / Pending) Tests
+    const payment1 = await createKhatabookPayment({
+      ownerUserId,
+      khatabookUserId: u1.id,
+      payload: {
+        amount: 1000,
+        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentMode: 'UPI',
+        reference: 'UTR123',
+      },
+    });
+    assert.equal(payment1.amount, 1000);
+
+    const userAfterPay = await getKhatabookUser({ ownerUserId, id: u1.id });
+    assert.equal(userAfterPay.totalAmount, 1750.5);
+    assert.equal(userAfterPay.totalPaid, 1000);
+    assert.equal(userAfterPay.pendingAmount, 750.5);
+
+    const updatedPayment = await updateKhatabookPayment({
+      ownerUserId,
+      paymentId: payment1.id,
+      payload: { amount: 1200 },
+    });
+    assert.equal(updatedPayment.amount, 1200);
+
+    const payList = await listKhatabookUserPayments({ ownerUserId, khatabookUserId: u1.id });
+    assert.equal(payList.filteredSummary.totalPaid, 1200);
+    assert.equal(payList.user.pendingAmount, 550.5);
+
+    await deleteKhatabookPayment({ ownerUserId, paymentId: payment1.id });
+
+    console.log('✅ All Khatabook user, assignment, payment, concurrency, and data-isolation tests passed!');
   } finally {
     // Clean up test data
     for (const eid of createdEntryIds) {

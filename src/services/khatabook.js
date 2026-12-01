@@ -59,3 +59,23 @@ export async function getExpenseAssignmentsBatch(expenseIds) {
   const { data } = await api.post('/khatabook/assignments-by-expenses', { expenseIds });
   return data.assignments || {};
 }
+
+export async function listKhatabookUserPayments(userId, params = {}) {
+  const { data } = await api.get(`/khatabook/users/${userId}/payments`, { params });
+  return data;
+}
+
+export async function createKhatabookPayment(userId, payload) {
+  const { data } = await api.post(`/khatabook/users/${userId}/payments`, payload);
+  return data.payment;
+}
+
+export async function updateKhatabookPayment(paymentId, payload) {
+  const { data } = await api.put(`/khatabook/payments/${paymentId}`, payload);
+  return data.payment;
+}
+
+export async function deleteKhatabookPayment(paymentId) {
+  const { data } = await api.delete(`/khatabook/payments/${paymentId}`);
+  return data;
+}

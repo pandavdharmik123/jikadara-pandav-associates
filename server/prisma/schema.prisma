@@ -772,10 +772,37 @@ model KhatabookUser {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
-  entries KhatabookEntry[]
+  entries  KhatabookEntry[]
+  payments KhatabookPayment[]
 
   @@index([ownerUserId, isDeleted, status])
   @@index([name])
+}
+
+enum KhatabookPaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+model KhatabookPayment {
+  id              String               @id @default(uuid())
+  ownerUserId     String
+  khatabookUserId String
+  amount          Decimal              @db.Decimal(12, 2)
+  paymentDate     DateTime
+  paymentMode     KhatabookPaymentMode @default(CASH)
+  reference       String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  khatabookUser KhatabookUser @relation(fields: [khatabookUserId], references: [id], onDelete: Restrict)
+
+  @@index([ownerUserId, khatabookUserId])
+  @@index([khatabookUserId, paymentDate])
+  @@index([paymentDate])
 }
 
 model KhatabookEntry {
