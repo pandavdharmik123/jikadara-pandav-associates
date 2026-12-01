@@ -751,3 +751,53 @@ model MoeDocument {
   @@index([templateId])
   @@index([status])
 }
+
+// ─── Khatabook Module (Completely Isolated Financial Tracking) ──────────────
+
+enum KhatabookUserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model KhatabookUser {
+  id           String              @id @default(uuid())
+  ownerUserId  String
+  name         String
+  mobileNumber String?
+  address      String?
+  description  String?
+  status       KhatabookUserStatus @default(ACTIVE)
+  isDeleted    Boolean             @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  entries KhatabookEntry[]
+
+  @@index([ownerUserId, isDeleted, status])
+  @@index([name])
+}
+
+model KhatabookEntry {
+  id                   String    @id @default(uuid())
+  ownerUserId          String
+  khatabookUserId      String
+  sourceExpenseId      String    @unique
+  sourceExpenseType    String    @default("OFFICE_LEDGER")
+  description          String
+  amount               Decimal   @db.Decimal(12, 2)
+  expenseDate          DateTime
+  notes                String?
+  reassignedFromUserId String?
+  reassignedAt         DateTime?
+  lastEditedAt         DateTime?
+  lastEditedBy         String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  khatabookUser KhatabookUser @relation(fields: [khatabookUserId], references: [id], onDelete: Restrict)
+
+  @@index([ownerUserId, khatabookUserId])
+  @@index([khatabookUserId, expenseDate])
+  @@index([expenseDate])
+}

@@ -30,6 +30,7 @@ import translateRoutes from './routes/translate.js';
 import formBuilderRoutes from './routes/formBuilder.js';
 import surfacyRoutes from './routes/surfacy.js';
 import moeRoutes from './routes/moe.js';
+import khatabookRoutes from './routes/khatabook.js';
 import backupRoutes from './routes/backup.js';
 import { startBackupScheduler } from './services/backup/scheduler.js';
 
@@ -138,6 +139,7 @@ app.use('/api/nondh-status', nondhStatusRoutes);
 app.use('/api/translate', translateRoutes);
 app.use('/api/verabill', verabillRoutes);
 app.use('/api/notary-hisab', notaryHisabRoutes);
+app.use('/api/khatabook', khatabookRoutes);
 // AnyRoR portal integration (temporarily disabled)
 // app.use('/api/anyror', anyrorRoutes);
 app.use('/api/backup', backupRoutes);

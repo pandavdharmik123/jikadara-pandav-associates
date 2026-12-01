@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Alert,
@@ -12,10 +12,13 @@ import {
   Segmented,
   Space,
   Table,
+  Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
 import {
+  BookOpen,
   Calendar,
   Download,
   Edit,
@@ -45,6 +48,8 @@ import { formatISTDate, getFinancialYearRange, getISTToday } from '../../utils/i
 import AddEditOfficeLedgerModal from './AddEditOfficeLedgerModal';
 import OfficeLedgerPrintLayout from './OfficeLedgerPrintLayout';
 import OfficeSplitUsersModal from './OfficeSplitUsersModal';
+import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
+import { getExpenseAssignmentsBatch } from '../../services/khatabook';
 
 const { Title, Text } = Typography;
 
@@ -90,6 +95,8 @@ function LedgerSection({
   onAdd,
   onEdit,
   onDelete,
+  onAssignKhatabook,
+  khatabookAssignments = {},
   loading,
   compact,
   minRows = 0,
@@ -203,12 +210,30 @@ function LedgerSection({
     {
       title: '',
       key: 'actions',
-      width: compact ? 54 : 66,
+      width: isIncome ? (compact ? 54 : 66) : (compact ? 82 : 96),
       align: 'center',
       render: (_, record) => {
         if (record.isEmpty) return null;
+        const assignment = !isIncome ? khatabookAssignments[record.id] : null;
         return (
           <Space size={0}>
+            {!isIncome && onAssignKhatabook && (
+              <Tooltip
+                title={
+                  assignment
+                    ? `Assigned to ${assignment.khatabookUser?.name || 'Khatabook'} — Click to view`
+                    : 'Assign to Khatabook'
+                }
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<BookOpen size={compact ? 13 : 14} />}
+                  onClick={() => onAssignKhatabook(record)}
+                  style={{ color: assignment ? '#059669' : '#0284c7' }}
+                />
+              </Tooltip>
+            )}
             <Button
               type="text"
               size="small"
@@ -610,6 +635,28 @@ function OfficeLedgerPageContent() {
     () => entries.filter((entry) => entry.entryType === 'EXPENSE'),
     [entries]
   );
+
+  const [khatabookAssignments, setKhatabookAssignments] = useState({});
+  const [khatabookModalState, setKhatabookModalState] = useState(null);
+
+  useEffect(() => {
+    const ids = expenseEntries.map((e) => e.id).filter(Boolean);
+    if (ids.length === 0) {
+      setKhatabookAssignments({});
+      return;
+    }
+    let cancelled = false;
+    getExpenseAssignmentsBatch(ids)
+      .then((map) => {
+        if (!cancelled) setKhatabookAssignments(map || {});
+      })
+      .catch(() => {
+        // Non-blocking: leave assignments empty if unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [expenseEntries]);
 
   const isSideBySide = screens.lg !== false;
   const maxLedgerRows = isSideBySide
@@ -1180,6 +1227,19 @@ function OfficeLedgerPageContent() {
               onAdd={() => openAddModal('EXPENSE')}
               onEdit={openEditModal}
               onDelete={handleDelete}
+              khatabookAssignments={khatabookAssignments}
+              onAssignKhatabook={(record) =>
+                setKhatabookModalState({
+                  expense: {
+                    id: record.id,
+                    sourceExpenseType: 'OFFICE_LEDGER',
+                    description: record.details || record.expenseType || 'Office Expense',
+                    amount: record.amount,
+                    expenseDate: record.entryDate,
+                  },
+                  existingAssignment: khatabookAssignments[record.id] || null,
+                })
+              }
               loading={isFetching && !data}
               compact={isMobile}
               minRows={maxLedgerRows}
@@ -1203,6 +1263,21 @@ function OfficeLedgerPageContent() {
         splitUsers={splitUsers}
         shortfall={balance.shortfall}
         periodLabel={periodLabel}
+      />
+
+      <AssignToKhatabookModal
+        open={Boolean(khatabookModalState)}
+        expense={khatabookModalState?.expense || null}
+        existingAssignment={khatabookModalState?.existingAssignment || null}
+        onClose={() => setKhatabookModalState(null)}
+        onAssigned={(entry) => {
+          if (entry?.sourceExpenseId) {
+            setKhatabookAssignments((prev) => ({
+              ...prev,
+              [entry.sourceExpenseId]: entry,
+            }));
+          }
+        }}
       />
 
       <div

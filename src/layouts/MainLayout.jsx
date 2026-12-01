@@ -31,6 +31,7 @@ import {
   Receipt,
   CloudUpload,
   BookMarked,
+  BookOpen,
   Landmark,
   Scale,
   // Globe           // AnyRoR portal (temporarily disabled)
@@ -390,6 +391,11 @@ export default function MainLayout() {
             icon: <Receipt size={20} />,
             label: 'Verabill / Light Bill',
           },
+          {
+            key: '/app/khatabook',
+            icon: <BookOpen size={20} />,
+            label: 'Khatabook',
+          },
         ],
       },
     ];
@@ -478,7 +484,8 @@ export default function MainLayout() {
             ...(window.location.pathname.startsWith('/app/excel-sheets') ||
               window.location.pathname === '/app/office-expenses' ||
               window.location.pathname === '/app/nondh-status' ||
-              window.location.pathname === '/app/verabill'
+              window.location.pathname === '/app/verabill' ||
+              window.location.pathname.startsWith('/app/khatabook')
               ? ['excel-sheets-group']
               : []),
             ...(window.location.pathname.startsWith('/app/tools/form-builder') ||

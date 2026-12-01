@@ -38,6 +38,8 @@ import PedhinamuBuilder from './features/PedhinamuBuilder/PedhinamuBuilder';
 import FormBuilderPage from './features/FormBuilder/FormBuilderPage';
 import SurfacyCaseBuilder from './features/SurfacyFiling/SurfacyCaseBuilder';
 import MortgageFilingPage from './features/MortgageFiling/MortgageFilingPage';
+import KhatabookPage from './features/Khatabook/KhatabookPage';
+import KhatabookUserDetailPage from './features/Khatabook/KhatabookUserDetailPage';
 // AnyRoR portal integration (temporarily disabled)
 // import AnyRoRPortal from './features/AnyRoRPortal/AnyRoRPortal';
 
@@ -247,6 +249,11 @@ export default function App() {
 
                 <Route element={<ProtectedRoute pageKey="/app/upad" />}>
                   <Route path="upad" element={<UpadList />} />
+                </Route>
+
+                <Route element={<ProtectedRoute pageKey="/app/khatabook" />}>
+                  <Route path="khatabook" element={<KhatabookPage />} />
+                  <Route path="khatabook/:id" element={<KhatabookUserDetailPage />} />
                 </Route>
 
                 <Route path="profile" element={<UserProfile />} />
