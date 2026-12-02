@@ -43,6 +43,7 @@ import {
 import RecordPaymentModal from './RecordPaymentModal';
 import { formatCurrencyPrecise } from '../../utils/currency';
 import { formatISTDate } from '../../utils/istDate';
+import { Sk, TableLoadingSkeleton } from '../../components/skeletons';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -388,27 +389,38 @@ export default function KhatabookUserDetailPage() {
         >
           <Row gutter={[16, 12]} align="middle">
             <Col xs={24} md={9}>
-              <Space direction="vertical" size={4}>
-                <Space size={8}>
-                  <User size={15} color="#4f46e5" />
-                  <Text strong style={{ fontSize: 16 }}>
-                    {kbUser?.name || '—'}
-                  </Text>
+              {loading && !kbUser ? (
+                <Space direction="vertical" size={8}>
+                  <Sk w={180} h={20} r={6} />
+                  <Sk w={220} h={13} r={5} />
                 </Space>
-                {kbUser?.description && (
-                  <Text type="secondary" style={{ fontSize: 13 }}>
-                    {kbUser.description}
-                  </Text>
-                )}
-              </Space>
+              ) : (
+                <Space direction="vertical" size={4}>
+                  <Space size={8}>
+                    <User size={15} color="#4f46e5" />
+                    <Text strong style={{ fontSize: 16 }}>
+                      {kbUser?.name || '—'}
+                    </Text>
+                  </Space>
+                  {kbUser?.description && (
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      {kbUser.description}
+                    </Text>
+                  )}
+                </Space>
+              )}
             </Col>
             <Col xs={12} sm={6} md={3}>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 Entries
               </Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
-                {kbUser?.totalEntries ?? filteredSummary.totalEntries}
-              </div>
+              {loading && !kbUser ? (
+                <Sk w={48} h={22} r={6} style={{ marginTop: 6 }} />
+              ) : (
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
+                  {kbUser?.totalEntries ?? filteredSummary.totalEntries}
+                </div>
+              )}
             </Col>
             <Col xs={12} sm={6} md={4}>
               <Text type="secondary" style={{ fontSize: 12 }}>
@@ -416,31 +428,43 @@ export default function KhatabookUserDetailPage() {
                   ? `Assigned (+ ${formatCurrencyPrecise(kbUser.openingBalance)} Carry Fwd)`
                   : 'Total Assigned'}
               </Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#0284c7' }}>
-                {formatCurrencyPrecise(kbUser?.totalAmount ?? filteredSummary.totalAmount)}
-              </div>
+              {loading && !kbUser ? (
+                <Sk w={92} h={22} r={6} style={{ marginTop: 6 }} />
+              ) : (
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#0284c7' }}>
+                  {formatCurrencyPrecise(kbUser?.totalAmount ?? filteredSummary.totalAmount)}
+                </div>
+              )}
             </Col>
             <Col xs={12} sm={6} md={4}>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 Total Paid
               </Text>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#059669' }}>
-                {formatCurrencyPrecise(kbUser?.totalPaid ?? 0)}
-              </div>
+              {loading && !kbUser ? (
+                <Sk w={84} h={22} r={6} style={{ marginTop: 6 }} />
+              ) : (
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#059669' }}>
+                  {formatCurrencyPrecise(kbUser?.totalPaid ?? 0)}
+                </div>
+              )}
             </Col>
             <Col xs={12} sm={6} md={4}>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 {Number(kbUser?.pendingAmount ?? 0) < 0 ? 'Advance' : 'Pending'}
               </Text>
-              <div
-                style={{
-                  fontSize: 20,
-                  fontWeight: 700,
-                  color: Number(kbUser?.pendingAmount ?? 0) > 0 ? '#dc2626' : '#059669',
-                }}
-              >
-                {formatCurrencyPrecise(Math.abs(Number(kbUser?.pendingAmount ?? 0)))}
-              </div>
+              {loading && !kbUser ? (
+                <Sk w={84} h={22} r={6} style={{ marginTop: 6 }} />
+              ) : (
+                <div
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 700,
+                    color: Number(kbUser?.pendingAmount ?? 0) > 0 ? '#dc2626' : '#059669',
+                  }}
+                >
+                  {formatCurrencyPrecise(Math.abs(Number(kbUser?.pendingAmount ?? 0)))}
+                </div>
+              )}
             </Col>
           </Row>
         </Card>
@@ -531,9 +555,8 @@ export default function KhatabookUserDetailPage() {
                   <Table
                     className="modern-dashboard-table form-builder-list-table"
                     columns={columns}
-                    dataSource={entries}
+                    dataSource={loading ? [] : entries}
                     rowKey="id"
-                    loading={loading}
                     scroll={{ x: true, y: 'calc(100vh - 380px)' }}
                     onChange={(pag, _filters, sorter) => {
                       const nextSortBy = sorter?.field === 'amount' ? 'amount' : 'expenseDate';
@@ -551,7 +574,13 @@ export default function KhatabookUserDetailPage() {
                       showSizeChanger: true,
                       pageSizeOptions: ['10', '20', '50', '100'],
                     }}
-                    locale={{ emptyText: 'No assigned Khatabook entries found for this user.' }}
+                    locale={{
+                      emptyText: loading ? (
+                        <TableLoadingSkeleton rows={6} columns={8} />
+                      ) : (
+                        'No assigned Khatabook entries found for this user.'
+                      ),
+                    }}
                   />
                 ),
               },
@@ -562,11 +591,16 @@ export default function KhatabookUserDetailPage() {
                   <Table
                     className="modern-dashboard-table form-builder-list-table"
                     rowKey="id"
-                    loading={paymentsLoading}
-                    dataSource={payments}
+                    dataSource={paymentsLoading ? [] : payments}
                     scroll={{ x: true, y: 'calc(100vh - 380px)' }}
                     pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-                    locale={{ emptyText: 'No payments recorded for this user yet.' }}
+                    locale={{
+                      emptyText: paymentsLoading ? (
+                        <TableLoadingSkeleton rows={4} columns={6} />
+                      ) : (
+                        'No payments recorded for this user yet.'
+                      ),
+                    }}
                     columns={[
                       {
                         title: 'Payment Date',

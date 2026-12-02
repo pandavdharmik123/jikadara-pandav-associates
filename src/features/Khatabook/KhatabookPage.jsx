@@ -14,7 +14,6 @@ import {
   Row,
   Select,
   Space,
-  Spin,
   Switch,
   Table,
   Tabs,
@@ -52,6 +51,7 @@ import {
   updateKhatabookUserStatus,
 } from '../../services/khatabook';
 import RecordPaymentModal from './RecordPaymentModal';
+import { Sk, TableSkeleton } from '../../components/skeletons';
 import { formatCurrencyPrecise } from '../../utils/currency';
 import { formatISTDate } from '../../utils/istDate';
 
@@ -621,8 +621,22 @@ export default function KhatabookPage() {
         </div>
       ),
       children: isPanelLoading ? (
-        <div style={{ padding: '24px 0', textAlign: 'center' }}>
-          <Spin />
+        <div style={{ background: '#ffffff' }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 20,
+              padding: '10px 16px',
+              background: '#f8fafc',
+              borderBottom: '1px solid #f1f5f9',
+            }}
+          >
+            <Sk w={132} h={14} r={4} />
+            <Sk w={92} h={14} r={4} />
+          </div>
+          <div style={{ padding: '12px 16px' }}>
+            <TableSkeleton rows={3} columns={8} showHead compact />
+          </div>
         </div>
       ) : (
         <Tabs
@@ -753,43 +767,55 @@ export default function KhatabookPage() {
               styles={{ body: { padding: '10px 14px' } }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <Text type="secondary" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', lineHeight: 1.2 }}>
-                    {card.title}
-                  </Text>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      gap: 6,
-                      flexWrap: 'wrap',
-                      marginTop: 3,
-                    }}
-                  >
-                    <span style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
-                      {card.value}
-                    </span>
-                    {card.subtitle && (
-                      <Text type="secondary" style={{ fontSize: 11, lineHeight: 1.2 }}>
-                        ({card.subtitle})
+                {loading ? (
+                  <>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <Sk w={96} h={11} r={4} />
+                      <Sk w={84} h={18} r={6} style={{ marginTop: 6 }} />
+                    </div>
+                    <Sk w={32} h={32} r={8} />
+                  </>
+                ) : (
+                  <>
+                    <div style={{ minWidth: 0 }}>
+                      <Text type="secondary" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', lineHeight: 1.2 }}>
+                        {card.title}
                       </Text>
-                    )}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
-                    background: card.bg,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {card.icon}
-                </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'baseline',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                          marginTop: 3,
+                        }}
+                      >
+                        <span style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                          {card.value}
+                        </span>
+                        {card.subtitle && (
+                          <Text type="secondary" style={{ fontSize: 11, lineHeight: 1.2 }}>
+                            ({card.subtitle})
+                          </Text>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 8,
+                        background: card.bg,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {card.icon}
+                    </div>
+                  </>
+                )}
               </div>
             </Card>
           </Col>
@@ -846,9 +872,62 @@ export default function KhatabookPage() {
         </div>
 
         <div style={{ padding: 0, background: '#ffffff' }}>
-          {loading && users.length === 0 ? (
-            <div style={{ padding: '40px 0', textAlign: 'center' }}>
-              <Spin />
+          {loading ? (
+            <div>
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    borderBottom: idx < 2 ? '1px solid #f1f5f9' : 'none',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Sk w={14} h={14} r={4} />
+                      <Sk w={120 + idx * 18} h={15} r={5} />
+                      <Sk w={52} h={20} r={6} />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Sk w={92} h={22} r={6} />
+                      <Sk w={72} h={22} r={6} />
+                      <Sk w={86} h={22} r={6} />
+                      <Sk w={58} h={24} r={6} />
+                      <Sk w={24} h={24} r={6} />
+                      <Sk w={24} h={24} r={6} />
+                      <Sk w={34} h={20} r={10} />
+                      <Sk w={24} h={24} r={6} />
+                    </div>
+                  </div>
+                  {idx === 0 && (
+                    <div style={{ borderTop: '1px solid #f1f5f9' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 20,
+                          padding: '10px 16px',
+                          background: '#f8fafc',
+                          borderBottom: '1px solid #f1f5f9',
+                        }}
+                      >
+                        <Sk w={132} h={14} r={4} />
+                        <Sk w={92} h={14} r={4} />
+                      </div>
+                      <div style={{ padding: '12px 16px' }}>
+                        <TableSkeleton rows={3} columns={8} showHead compact />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           ) : users.length === 0 ? (
             <div style={{ padding: 24 }}>
