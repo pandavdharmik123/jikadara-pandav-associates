@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Input, InputNumber, DatePicker, Button, Popconfirm, Form, Typography, Space, message, Grid } from 'antd';
-import { Edit, Trash2, Save, X, Plus, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
+import { Table, Input, InputNumber, DatePicker, Button, Popconfirm, Form, Typography, Space, Tooltip, message, Grid } from 'antd';
+import { BookOpen, Edit, Trash2, Save, X, Plus, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
 import dayjs from 'dayjs';
 import { useCreateTransaction, useUpdateTransaction, useDeleteTransaction } from '../../hooks/useTasks';
 import { formatCurrency } from '../../utils/currency';
+import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
+import { getExpenseAssignmentsBatch } from '../../services/khatabook';
 
 const { Text } = Typography;
 
@@ -49,6 +51,8 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
   const [form] = Form.useForm();
   const [data, setData] = useState(transactions || []);
   const [editingKey, setEditingKey] = useState('');
+  const [khatabookAssignments, setKhatabookAssignments] = useState({});
+  const [khatabookModalState, setKhatabookModalState] = useState(null);
   
   const createTxMutation = useCreateTransaction();
   const updateTxMutation = useUpdateTransaction();
@@ -60,6 +64,29 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
       setData(transactions);
     }
   }, [transactions, editingKey]);
+
+  useEffect(() => {
+    if (type !== 'EXPENSE') {
+      setKhatabookAssignments({});
+      return;
+    }
+    const ids = (transactions || [])
+      .map((t) => t.id)
+      .filter((id) => typeof id === 'string' && !id.startsWith('new-'));
+    if (ids.length === 0) {
+      setKhatabookAssignments({});
+      return;
+    }
+    let cancelled = false;
+    getExpenseAssignmentsBatch(ids)
+      .then((map) => {
+        if (!cancelled) setKhatabookAssignments(map || {});
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [type, transactions]);
 
   const isEditing = (record) => record.id === editingKey;
 
@@ -186,7 +213,37 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
             </Popconfirm>
           </Space>
         ) : (
-          <Space>
+          <Space size={2}>
+            {type === 'EXPENSE' && (
+              <Tooltip
+                title={
+                  khatabookAssignments[record.id]
+                    ? `Assigned to ${khatabookAssignments[record.id].khatabookUser?.name || 'Khatabook'} — Click to view`
+                    : 'Assign to Khatabook'
+                }
+              >
+                <Button
+                  type="text"
+                  icon={<BookOpen size={16} />}
+                  style={{
+                    color: khatabookAssignments[record.id] ? '#059669' : '#0284c7',
+                  }}
+                  disabled={editingKey !== ''}
+                  onClick={() =>
+                    setKhatabookModalState({
+                      expense: {
+                        id: record.id,
+                        sourceExpenseType: 'TASK_TRANSACTION',
+                        description: record.description || 'Task Expense',
+                        amount: record.amount,
+                        expenseDate: record.date,
+                      },
+                      existingAssignment: khatabookAssignments[record.id] || null,
+                    })
+                  }
+                />
+              </Tooltip>
+            )}
             <Button 
               type="text" 
               icon={<Edit size={16} />} 
@@ -402,6 +459,46 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
                           borderTop: '1px solid #f8fafc',
                         }}
                       >
+                        {type === 'EXPENSE' && (
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={
+                              <BookOpen
+                                size={14}
+                                color={khatabookAssignments[record.id] ? '#059669' : '#0284c7'}
+                              />
+                            }
+                            disabled={editingKey !== ''}
+                            onClick={() =>
+                              setKhatabookModalState({
+                                expense: {
+                                  id: record.id,
+                                  sourceExpenseType: 'TASK_TRANSACTION',
+                                  description: record.description || 'Task Expense',
+                                  amount: record.amount,
+                                  expenseDate: record.date,
+                                },
+                                existingAssignment: khatabookAssignments[record.id] || null,
+                              })
+                            }
+                            style={{
+                              borderRadius: 8,
+                              width: 32,
+                              height: 32,
+                              padding: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor: khatabookAssignments[record.id] ? '#ecfdf5' : '#e0f2fe',
+                            }}
+                            title={
+                              khatabookAssignments[record.id]
+                                ? `Assigned to ${khatabookAssignments[record.id].khatabookUser?.name || 'Khatabook'}`
+                                : 'Assign to Khatabook'
+                            }
+                          />
+                        )}
                         <Button
                           type="text"
                           size="small"
@@ -511,6 +608,20 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
           />
         )}
       </Form>
+      <AssignToKhatabookModal
+        open={Boolean(khatabookModalState)}
+        expense={khatabookModalState?.expense || null}
+        existingAssignment={khatabookModalState?.existingAssignment || null}
+        onClose={() => setKhatabookModalState(null)}
+        onAssigned={(entry) => {
+          if (entry?.sourceExpenseId) {
+            setKhatabookAssignments((prev) => ({
+              ...prev,
+              [entry.sourceExpenseId]: entry,
+            }));
+          }
+        }}
+      />
       <style>{`
         .editable-row .ant-form-item-explain {
           position: absolute;

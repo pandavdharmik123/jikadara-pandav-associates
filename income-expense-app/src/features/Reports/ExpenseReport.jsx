@@ -1,6 +1,6 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Typography, Card, Table, Select, DatePicker, Row, Col, Space, Button, Modal, Form, Input, message, Tooltip, Grid, Tag } from 'antd';
-import { BarChart2, FileLineChart, Plus, Edit, Trash2, Download, Eye, EyeOff, TrendingUp, TrendingDown, Wallet, NotebookText } from 'lucide-react';
+import { BarChart2, BookOpen, FileLineChart, Plus, Edit, Trash2, Download, Eye, EyeOff, TrendingUp, TrendingDown, Wallet, NotebookText } from 'lucide-react';
 import html2pdf from 'html2pdf.js';
 import { useMonthlyReport, useYearlyReport } from '../../hooks/useReports';
 import { useGeneralExpenses, useCreateGeneralExpense, useUpdateGeneralExpense, useDeleteGeneralExpense } from '../../hooks/useGeneralExpenses';
@@ -15,6 +15,8 @@ import { ReportSkeleton, StatsSkeleton, TableSkeleton } from '../../components/s
 import EmptyState from '../../components/EmptyState';
 import FinancialReportPrintLayout from './FinancialReportPrintLayout';
 import AddIncomeModal from './AddIncomeModal';
+import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
+import { getExpenseAssignmentsBatch } from '../../services/khatabook';
 import dayjs from 'dayjs';
 import { formatCurrency } from '../../utils/currency';
 import { toISTDateString } from '../../utils/istDate';
@@ -54,6 +56,8 @@ export default function ExpenseReport() {
   const [isExpenseModalVisible, setIsExpenseModalVisible] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
   const [expenseForm] = Form.useForm();
+  const [khatabookAssignments, setKhatabookAssignments] = useState({});
+  const [khatabookModalState, setKhatabookModalState] = useState(null);
 
   const handleToggleEye = () => {
     if (isRevealed) {
@@ -130,6 +134,27 @@ export default function ExpenseReport() {
   }
 
   const { data: generalExpenses, isLoading: generalExpensesLoading } = useGeneralExpenses(geStart, geEnd);
+
+  useEffect(() => {
+    if (reportType !== 'MONTHLY' || !generalExpenses?.length) {
+      setKhatabookAssignments({});
+      return;
+    }
+    const ids = generalExpenses.map((e) => e.id).filter(Boolean);
+    if (ids.length === 0) {
+      setKhatabookAssignments({});
+      return;
+    }
+    let cancelled = false;
+    getExpenseAssignmentsBatch(ids)
+      .then((map) => {
+        if (!cancelled) setKhatabookAssignments(map || {});
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [reportType, generalExpenses]);
 
   const createExpenseMutation = useCreateGeneralExpense();
   const updateExpenseMutation = useUpdateGeneralExpense();
@@ -391,7 +416,34 @@ export default function ExpenseReport() {
       key: 'actions',
       align: 'right',
       render: (_, record) => (
-        <Space size="middle">
+        <Space size={4}>
+          <Tooltip
+            title={
+              khatabookAssignments[record.id]
+                ? `Assigned to ${khatabookAssignments[record.id].khatabookUser?.name || 'Khatabook'} — Click to view`
+                : 'Assign to Khatabook'
+            }
+          >
+            <Button
+              type="text"
+              icon={<BookOpen size={16} />}
+              style={{
+                color: khatabookAssignments[record.id] ? '#059669' : '#0284c7',
+              }}
+              onClick={() =>
+                setKhatabookModalState({
+                  expense: {
+                    id: record.id,
+                    sourceExpenseType: 'GENERAL_EXPENSE',
+                    description: record.description || 'General Expense',
+                    amount: record.amount,
+                    expenseDate: record.date,
+                  },
+                  existingAssignment: khatabookAssignments[record.id] || null,
+                })
+              }
+            />
+          </Tooltip>
           <Button type="text" icon={<Edit size={16} />} onClick={() => handleOpenExpenseModal(record)} />
           <Button type="text" danger icon={<Trash2 size={16} />} onClick={() => handleDeleteExpense(record.id)} />
         </Space>
@@ -874,6 +926,33 @@ export default function ExpenseReport() {
                         <div className="adv-mobile-meta" style={{ marginTop: 4, fontSize: 12, color: '#64748b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span>{dayjs(exp.date).format('DD/MM/YYYY')}</span>
                           <Space size="small">
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={
+                                <BookOpen
+                                  size={14}
+                                  color={khatabookAssignments[exp.id] ? '#059669' : '#0284c7'}
+                                />
+                              }
+                              onClick={() =>
+                                setKhatabookModalState({
+                                  expense: {
+                                    id: exp.id,
+                                    sourceExpenseType: 'GENERAL_EXPENSE',
+                                    description: exp.description || 'General Expense',
+                                    amount: exp.amount,
+                                    expenseDate: exp.date,
+                                  },
+                                  existingAssignment: khatabookAssignments[exp.id] || null,
+                                })
+                              }
+                              title={
+                                khatabookAssignments[exp.id]
+                                  ? `Assigned to ${khatabookAssignments[exp.id].khatabookUser?.name || 'Khatabook'}`
+                                  : 'Assign to Khatabook'
+                              }
+                            />
                             <Button type="text" size="small" icon={<Edit size={14} />} onClick={() => handleOpenExpenseModal(exp)} />
                             <Button type="text" size="small" danger icon={<Trash2 size={14} />} onClick={() => handleDeleteExpense(exp.id)} />
                           </Space>
@@ -982,6 +1061,21 @@ export default function ExpenseReport() {
       </Modal>
 
       {/* PIN Verification Modal */}
+      <AssignToKhatabookModal
+        open={Boolean(khatabookModalState)}
+        expense={khatabookModalState?.expense || null}
+        existingAssignment={khatabookModalState?.existingAssignment || null}
+        onClose={() => setKhatabookModalState(null)}
+        onAssigned={(entry) => {
+          if (entry?.sourceExpenseId) {
+            setKhatabookAssignments((prev) => ({
+              ...prev,
+              [entry.sourceExpenseId]: entry,
+            }));
+          }
+        }}
+      />
+
       <PinVerificationModal
         visible={verifyModalVisible}
         onClose={() => setVerifyModalVisible(false)}

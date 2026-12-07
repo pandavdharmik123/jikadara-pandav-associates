@@ -912,7 +912,11 @@ export async function assignExpenseToKhatabook({
       let amount = null;
       let expenseDate = null;
 
-      if (resolvedType !== 'GENERAL_EXPENSE') {
+      if (
+        resolvedType !== 'GENERAL_EXPENSE' &&
+        resolvedType !== 'TASK_TRANSACTION' &&
+        resolvedType !== 'VERABILL_ENTRY'
+      ) {
         const officeEntry = await tx.officeLedgerEntry.findFirst({
           where: { id: expenseId, userId: ownerUserId, isDeleted: false },
         });
@@ -927,7 +931,12 @@ export async function assignExpenseToKhatabook({
         }
       }
 
-      if (!expenseDate && resolvedType !== 'OFFICE_LEDGER' && resolvedType !== 'GENERAL_EXPENSE') {
+      if (
+        !expenseDate &&
+        resolvedType !== 'OFFICE_LEDGER' &&
+        resolvedType !== 'GENERAL_EXPENSE' &&
+        resolvedType !== 'VERABILL_ENTRY'
+      ) {
         const taskTx = await tx.taskTransaction.findFirst({
           where: { id: expenseId, userId: ownerUserId, isDeleted: false },
         });
@@ -942,7 +951,12 @@ export async function assignExpenseToKhatabook({
         }
       }
 
-      if (!expenseDate && resolvedType !== 'OFFICE_LEDGER' && resolvedType !== 'TASK_TRANSACTION') {
+      if (
+        !expenseDate &&
+        resolvedType !== 'OFFICE_LEDGER' &&
+        resolvedType !== 'TASK_TRANSACTION' &&
+        resolvedType !== 'VERABILL_ENTRY'
+      ) {
         const generalExpense = await tx.generalExpense.findFirst({
           where: { id: expenseId, userId: ownerUserId, isDeleted: false },
         });
@@ -951,6 +965,38 @@ export async function assignExpenseToKhatabook({
           description = generalExpense.description || 'General Expense';
           amount = generalExpense.amount;
           expenseDate = generalExpense.date;
+        }
+      }
+
+      if (
+        !expenseDate &&
+        resolvedType !== 'OFFICE_LEDGER' &&
+        resolvedType !== 'TASK_TRANSACTION' &&
+        resolvedType !== 'GENERAL_EXPENSE'
+      ) {
+        const verabillEntry = await tx.verabillEntry.findFirst({
+          where: { id: expenseId, userId: ownerUserId, isDeleted: false },
+          include: {
+            fees: { select: { amount: true } },
+            expenses: { select: { amount: true } },
+          },
+        });
+        if (verabillEntry) {
+          const totalFees = verabillEntry.fees.reduce((s, f) => s + Number(f.amount || 0), 0);
+          const totalExpenses = verabillEntry.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+          const netProfit = Math.round((totalFees - totalExpenses) * 100) / 100;
+          if (netProfit <= 0) {
+            throw new KhatabookError(
+              'Only Verabill entries with positive net profit can be assigned to Khatabook',
+              400
+            );
+          }
+          resolvedType = 'VERABILL_ENTRY';
+          description = verabillEntry.workDescription
+            ? `${verabillEntry.clientName} — ${verabillEntry.workDescription}`
+            : `${verabillEntry.clientName} (${verabillEntry.workType || 'Verabill'})`;
+          amount = netProfit;
+          expenseDate = verabillEntry.startDate || verabillEntry.createdAt;
         }
       }
 
