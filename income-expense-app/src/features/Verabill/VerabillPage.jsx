@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Avatar,
   Button,
@@ -28,6 +28,7 @@ import OfficeStatGrid from '../../components/office/OfficeStatGrid';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  BookOpen,
   Building2,
   Calendar,
   Check,
@@ -61,6 +62,8 @@ import { formatISTDate, toISTDateString } from '../../utils/istDate';
 import TransliterateInput from '../../components/TransliterateInput';
 import EmptyState from '../../components/EmptyState';
 import { TableLoadingSkeleton, MobileListSkeleton } from '../../components/skeletons';
+import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
+import { getExpenseAssignmentsBatch } from '../../services/khatabook';
 import {
   useVerabillEntries,
   useVerabillSummary,
@@ -144,6 +147,46 @@ export default function VerabillPage() {
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isGeneratingSinglePDF, setIsGeneratingSinglePDF] = useState(false);
   const [exportEntries, setExportEntries] = useState(null);
+  const [khatabookAssignments, setKhatabookAssignments] = useState({});
+  const [khatabookModalState, setKhatabookModalState] = useState(null);
+
+  useEffect(() => {
+    const ids = (data?.entries || []).map((e) => e.id).filter(Boolean);
+    if (ids.length === 0) {
+      setKhatabookAssignments({});
+      return;
+    }
+    let cancelled = false;
+    getExpenseAssignmentsBatch(ids)
+      .then((map) => {
+        if (!cancelled) setKhatabookAssignments(map || {});
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.entries]);
+
+  const handleAssignKhatabook = (record) => {
+    const existingAssignment = khatabookAssignments[record.id] || null;
+    const netProfit = Number(record.netBalance || 0);
+    if (!existingAssignment && netProfit <= 0) {
+      message.warning('Net Profit must be greater than ₹0 to assign to Khatabook.');
+      return;
+    }
+    setKhatabookModalState({
+      expense: {
+        id: record.id,
+        sourceExpenseType: 'VERABILL_ENTRY',
+        description: record.workDescription
+          ? `${record.clientName} — ${record.workDescription}`
+          : `${record.clientName} (${record.workType || 'Verabill'})`,
+        amount: existingAssignment ? existingAssignment.amount : netProfit,
+        expenseDate: record.startDate || record.createdAt,
+      },
+      existingAssignment,
+    });
+  };
 
   const handleExportPDF = async () => {
     setIsGeneratingPDF(true);
@@ -758,16 +801,35 @@ export default function VerabillPage() {
     {
       title: 'Actions',
       key: 'actions',
-      width: 165,
+      width: 195,
       fixed: 'right',
       align: 'center',
       render: (_, record) => {
         const wt = record.workType || 'Both';
         const showVera = wt === 'Vera Bill' || wt === 'Both';
         const showLight = wt === 'Light Bill' || wt === 'Both';
+        const kbAssignment = khatabookAssignments[record.id] || null;
 
         return (
           <Space size={2}>
+            <Tooltip
+              title={
+                kbAssignment
+                  ? `Assigned to ${kbAssignment.khatabookUser?.name || 'Khatabook'} — Click to view`
+                  : 'Assign Net Profit to Khatabook'
+              }
+            >
+              <Button
+                type="text"
+                size="small"
+                icon={<BookOpen size={15} color={kbAssignment ? '#059669' : '#0284c7'} />}
+                onClick={() => handleAssignKhatabook(record)}
+                style={{
+                  borderRadius: 6,
+                  backgroundColor: kbAssignment ? '#ecfdf5' : 'transparent',
+                }}
+              />
+            </Tooltip>
             {showVera && (
               <Tooltip title={record.tenementNo ? `Check Vera Bill (${record.tenementNo})` : 'Check Vera Bill (SMC)'}>
                 <Button
@@ -1178,6 +1240,32 @@ export default function VerabillPage() {
                       {record.startDate ? formatISTDate(record.startDate) : '—'}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Button
+                        type="text"
+                        size="middle"
+                        icon={
+                          <BookOpen
+                            size={16}
+                            color={khatabookAssignments[record.id] ? '#059669' : '#0284c7'}
+                          />
+                        }
+                        onClick={() => handleAssignKhatabook(record)}
+                        style={{
+                          borderRadius: 8,
+                          width: 36,
+                          height: 36,
+                          padding: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: khatabookAssignments[record.id] ? '#ecfdf5' : '#e0f2fe',
+                        }}
+                        title={
+                          khatabookAssignments[record.id]
+                            ? `Assigned to ${khatabookAssignments[record.id].khatabookUser?.name || 'Khatabook'}`
+                            : 'Assign Net Profit to Khatabook'
+                        }
+                      />
                       {showVera && (
                         <Button
                           type="text"
@@ -2531,6 +2619,21 @@ export default function VerabillPage() {
           </div>
         </div>
       </Modal>
+
+      <AssignToKhatabookModal
+        open={Boolean(khatabookModalState)}
+        expense={khatabookModalState?.expense || null}
+        existingAssignment={khatabookModalState?.existingAssignment || null}
+        onClose={() => setKhatabookModalState(null)}
+        onAssigned={(entry) => {
+          if (entry?.sourceExpenseId) {
+            setKhatabookAssignments((prev) => ({
+              ...prev,
+              [entry.sourceExpenseId]: entry,
+            }));
+          }
+        }}
+      />
     </div>
   );
 }

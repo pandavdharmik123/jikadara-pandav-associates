@@ -48,6 +48,8 @@ const AdminUsersPage = lazy(() => import('./features/Admin/AdminUsers'));
 const BackupManagerPage = lazy(() => import('./features/Admin/BackupManager'));
 const DocumentTypesAdminPage = lazy(() => import('./features/Admin/DocumentTypesAdmin'));
 const ExcelSheetsPage = lazy(() => import('./features/ExcelSheets/ExcelSheetsPage'));
+const KhatabookPage = lazy(() => import('./features/Khatabook/KhatabookPage'));
+const KhatabookUserDetailPage = lazy(() => import('./features/Khatabook/KhatabookUserDetailPage'));
 
 const ACCENT = '#6366f1';
 
@@ -223,6 +225,18 @@ export default function App() {
                   pageKey: '/app/upad',
                   title: 'Upad List',
                   element: <UpadListPage />,
+                })}
+                {advocatePage({
+                  path: 'app/khatabook',
+                  pageKey: '/app/khatabook',
+                  title: 'Khatabook',
+                  element: <KhatabookPage />,
+                })}
+                {advocatePage({
+                  path: 'app/khatabook/:id',
+                  pageKey: '/app/khatabook',
+                  title: 'Khatabook User',
+                  element: <KhatabookUserDetailPage />,
                 })}
                 {advocatePage({
                   path: 'app/recycle-bin',
