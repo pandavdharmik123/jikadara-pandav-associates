@@ -245,6 +245,11 @@ export default function MainLayout() {
           permissionKey: '/app/tools/form-builder',
           label: 'Property Tax – Name Transfer',
         },
+        {
+          key: '/app/tools/form-builder/non-creamy-layer',
+          permissionKey: '/app/tools/form-builder',
+          label: 'Non-Creamy Layer Certificate',
+        },
       ],
     },
   ];

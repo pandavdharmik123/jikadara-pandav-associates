@@ -13,6 +13,7 @@ export const FORM_KEY_BY_TAB = {
   'pan-correction': 'PAN_CORRECTION',
   'marriage-registration': 'MARRIAGE_REGISTRATION',
   'property-tax-name-transfer': 'PROPERTY_TAX_NAME_TRANSFER',
+  'non-creamy-layer': 'NON_CREAMY_LAYER',
 };
 
 const ATTACHMENT_KEYS_BY_FORM = {
@@ -87,6 +88,12 @@ export function deriveFormTitle(tabKey, data) {
       ensureUnicode(text(data.owner?.name)) ||
       'Property Tax – Name Transfer'
     );
+  }
+
+  if (tabKey === 'non-creamy-layer') {
+    const name = ensureUnicode(text(data.applicant?.fullName));
+    const fy = text(data.application?.financialYear);
+    return name ? (fy ? `${name} (${fy})` : name) : 'Non-Creamy Layer Certificate';
   }
 
   return 'Form Builder';
