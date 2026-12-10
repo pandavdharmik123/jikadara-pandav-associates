@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { scanPdfWithGemini } from '../services/googleDocumentScanner.js';
+import { scanPdfWithCloudVision } from '../services/googleCloudVisionScanner.js';
 
 const router = express.Router();
 
@@ -49,14 +50,48 @@ async function handlePostProcessingHooks(documentResult) {
 }
 
 /**
+ * GET /api/document/health
+ * Reports OCR provider configuration readiness and Python OCR reachability.
+ */
+router.get('/health', async (req, res) => {
+  const pythonUrl = (process.env.PYTHON_OCR_URL || 'http://localhost:8000').trim().replace(/\/+$/, '');
+  let pythonHealth = { reachable: false, url: pythonUrl };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const resp = await fetch(`${pythonUrl}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const body = await resp.json();
+      pythonHealth = { reachable: true, url: pythonUrl, status: body.status || 'healthy' };
+    } else {
+      pythonHealth = { reachable: false, url: pythonUrl, statusCode: resp.status };
+    }
+  } catch (err) {
+    pythonHealth = { reachable: false, url: pythonUrl, error: err.code || err.message };
+  }
+
+  return res.json({
+    success: true,
+    providers: {
+      gemini: { configured: Boolean((process.env.GEMINI_API_KEY || '').trim()) },
+      cloudVision: { configured: Boolean((process.env.GOOGLE_CLOUD_VISION_API_KEY || '').trim()) },
+      python: pythonHealth,
+    },
+  });
+});
+
+/**
  * POST /api/document/read
  * 
  * 1. Accepts PDF file upload
  * 2. Validates PDF format & magic bytes (%PDF-)
- * 3. Primary Scanner: If GEMINI_API_KEY is provided, uses Google Gemini AI Scanner (Node.js)
- * 4. Fallback Scanner: Forwards PDF payload to Python OCR microservice (PaddleOCR / Tesseract)
- * 5. Deletes local temporary file immediately in finally block
- * 6. Returns structured JSON, HTML, and Markdown result to React
+ * 3. Primary Scanner: Google Gemini Vision API (GEMINI_API_KEY)
+ * 4. Secondary Scanner: Google Cloud Vision files:annotate (GOOGLE_CLOUD_VISION_API_KEY)
+ * 5. Fallback Scanner: Python OCR microservice (PaddleOCR / Tesseract)
+ * 6. Deletes local temporary file immediately in finally block
+ * 7. Returns structured JSON, HTML, and Markdown result to React
  */
 router.post('/read', upload.single('file'), async (req, res) => {
   if (!req.file) {
@@ -91,11 +126,23 @@ router.post('/read', upload.single('file'), async (req, res) => {
         await handlePostProcessingHooks(geminiResult);
         return res.json(geminiResult);
       } catch (geminiError) {
-        console.warn(`[Document Read Route] Google Gemini scanning failed (${geminiError.message}). Falling back to Python OCR microservice...`);
+        console.warn(`[Document Read Route] Google Gemini scanning failed (${geminiError.message}). Falling back to Google Cloud Vision...`);
       }
     }
 
-    // Step 2: Fallback to existing Python OCR microservice
+    // Step 2: Attempt Google Cloud Vision API (native PDF files:annotate) if API key is present
+    if (process.env.GOOGLE_CLOUD_VISION_API_KEY && process.env.GOOGLE_CLOUD_VISION_API_KEY.trim()) {
+      try {
+        console.log(`[Document Read Route] GOOGLE_CLOUD_VISION_API_KEY found. Scanning '${req.file.originalname}' via Google Cloud Vision API...`);
+        const visionResult = await scanPdfWithCloudVision(tempFilePath, req.file.originalname, preferredLang);
+        await handlePostProcessingHooks(visionResult);
+        return res.json(visionResult);
+      } catch (visionError) {
+        console.warn(`[Document Read Route] Google Cloud Vision scanning failed (${visionError.message}). Falling back to Python OCR microservice...`);
+      }
+    }
+
+    // Step 3: Fallback to existing Python OCR microservice
     const pythonServiceUrl = process.env.PYTHON_OCR_URL || 'http://localhost:8000';
     const targetEndpoint = `${pythonServiceUrl}/api/v1/ocr/process`;
 
