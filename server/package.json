@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon index.js",
+    "ocr:start": "cd ../ocr-service && ./venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 8000",
     "test": "node --test lib/*.test.js",
     "build": "prisma generate && prisma db push --accept-data-loss",
     "start": "prisma db push --accept-data-loss && node prisma/seed.js && node index.js",

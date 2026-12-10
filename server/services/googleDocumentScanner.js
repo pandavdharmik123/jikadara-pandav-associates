@@ -18,7 +18,7 @@ function escapeHtml(text) {
 /**
  * Generates clean Markdown from blocks.
  */
-function generateMarkdownFromBlocks(blocks, fileName) {
+export function generateMarkdownFromBlocks(blocks, fileName) {
   const lines = [`# ${fileName || 'Document'}\n`];
   let currentPage = null;
 
@@ -58,7 +58,7 @@ function generateMarkdownFromBlocks(blocks, fileName) {
 /**
  * Generates semantic HTML from blocks.
  */
-function generateHtmlFromBlocks(blocks, fileName) {
+export function generateHtmlFromBlocks(blocks, fileName) {
   const parts = [
     '<div class="document-ai-container">',
     `<header class="doc-header"><h2>${escapeHtml(fileName || 'Document')}</h2></header>`
