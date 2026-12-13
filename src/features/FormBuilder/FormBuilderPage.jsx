@@ -19,6 +19,7 @@ import PanCardBuilder from './PanCardBuilder';
 import CorrectionPanBuilder from './CorrectionPanBuilder';
 import MarriageBuilder from './MarriageBuilder';
 import PropertyTaxBuilder from './PropertyTaxBuilder';
+import NonCreamyLayerBuilder from './NonCreamyLayerBuilder';
 import { PAN_FORM_PAGES } from './constants/panLayout';
 import { createPanData } from './constants/panData';
 import { CORRECTION_FORM_PAGES } from './constants/correctionPanLayout';
@@ -26,9 +27,12 @@ import { createCorrectionPanData } from './constants/correctionPanData';
 import { createMarriageData, MARRIAGE_FORM_PAGES } from './constants/marriageData';
 import { PROPERTY_TAX_FORM_PAGES } from './constants/propertyTaxLayout';
 import { createPropertyTaxData } from './constants/propertyTaxData';
+import { NON_CREAMY_LAYER_FORM_PAGES } from './constants/nonCreamyLayerLayout';
+import { createNonCreamyLayerData } from './constants/nonCreamyLayerData';
 import {
   CORRECTION_DRAFT_KEY,
   MARRIAGE_DRAFT_KEY,
+  NON_CREAMY_LAYER_DRAFT_KEY,
   PAN_DRAFT_KEY,
   PROPERTY_TAX_DRAFT_KEY,
   clearPanDraft,
@@ -55,6 +59,7 @@ const PAN_TAB_KEY = 'pan-new-application';
 const CORRECTION_TAB_KEY = 'pan-correction';
 const MARRIAGE_TAB_KEY = 'marriage-registration';
 const PROPERTY_TAX_TAB_KEY = 'property-tax-name-transfer';
+const NON_CREAMY_LAYER_TAB_KEY = 'non-creamy-layer';
 const DEFAULT_FORM_KEY = PAN_TAB_KEY;
 
 const SAVED_FORM_STATUS_LABELS = {
@@ -135,6 +140,22 @@ const FORM_TABS = [
     previewPages: PROPERTY_TAX_FORM_PAGES,
     render: ({ data, onChange, previewPages, ...controls }) => (
       <PropertyTaxBuilder
+        data={data}
+        onChange={onChange}
+        previewPages={previewPages}
+        {...controls}
+      />
+    ),
+  },
+  {
+    key: NON_CREAMY_LAYER_TAB_KEY,
+    label: 'Non-Creamy Layer Certificate',
+    badge: 'OBC / SEBC',
+    draftKey: NON_CREAMY_LAYER_DRAFT_KEY,
+    createData: createNonCreamyLayerData,
+    previewPages: NON_CREAMY_LAYER_FORM_PAGES,
+    render: ({ data, onChange, previewPages, ...controls }) => (
+      <NonCreamyLayerBuilder
         data={data}
         onChange={onChange}
         previewPages={previewPages}

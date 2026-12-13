@@ -68,9 +68,73 @@ function Tick({ op }) {
   );
 }
 
-function Overlay({ ops, aspect, dragPreview, onImagePointerDown }) {
+function isCoordDebugEnabled() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('debugCoords') === '1') return true;
+    return window.localStorage.getItem('ncl_debug_coords') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function DebugGrid({ pageSize }) {
+  const xLines = [];
+  for (let x = 50; x < pageSize.width; x += 50) xLines.push(x);
+  const yLines = [];
+  for (let y = 50; y < pageSize.height; y += 50) yLines.push(y);
   return (
-    <div className="fbs-overlay" aria-hidden="true">
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
+        zIndex: 5,
+      }}
+      aria-hidden="true"
+    >
+      {xLines.map((x) => (
+        <div
+          key={`gx-${x}`}
+          style={{
+            position: 'absolute',
+            left: x,
+            top: 0,
+            bottom: 0,
+            width: 0,
+            borderLeft: '1px dashed rgba(239, 68, 68, 0.25)',
+          }}
+        >
+          <span style={{ fontSize: 7, color: 'rgba(239,68,68,0.75)', background: 'rgba(255,255,255,0.7)', padding: '0 1px' }}>
+            {x}
+          </span>
+        </div>
+      ))}
+      {yLines.map((y) => (
+        <div
+          key={`gy-${y}`}
+          style={{
+            position: 'absolute',
+            top: y,
+            left: 0,
+            right: 0,
+            height: 0,
+            borderTop: '1px dashed rgba(37, 99, 235, 0.25)',
+          }}
+        >
+          <span style={{ fontSize: 7, color: 'rgba(37,99,235,0.75)', background: 'rgba(255,255,255,0.7)', padding: '0 1px' }}>
+            {y}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Overlay({ ops, aspect, dragPreview, onImagePointerDown, debugMode, selectedDebugKey, onSelectDebugOp }) {
+  return (
+    <div className="fbs-overlay" aria-hidden="true" style={debugMode ? { pointerEvents: 'auto' } : undefined}>
       {ops.map((op, index) => {
         const key = `${op.type}-${index}`;
         if (op.type === 'char') {
@@ -85,10 +149,14 @@ function Overlay({ ops, aspect, dragPreview, onImagePointerDown }) {
           );
         }
         if (op.type === 'text') {
+          const debugKey = op._debugKey;
+          const isSelected = debugMode && selectedDebugKey === debugKey;
           return (
             <span
               key={key}
               className="fbs-op fbs-op-text"
+              onClick={debugMode ? () => onSelectDebugOp(op) : undefined}
+              title={debugMode ? `${op.fieldId || 'text'} (${op.x}, ${op.y}, ${op.w}×${op.h}, sz=${op.size})` : undefined}
               style={{
                 left: op.x,
                 top: op.y,
@@ -98,6 +166,15 @@ function Overlay({ ops, aspect, dragPreview, onImagePointerDown }) {
                 lineHeight: `${op.h}px`,
                 textAlign: op.align || 'left',
                 fontFamily: op.fontFamily,
+                ...(op.size > op.h ? { overflow: 'visible' } : {}),
+                ...(debugMode
+                  ? {
+                      outline: isSelected ? '1.5px solid #dc2626' : '1px dashed rgba(37, 99, 235, 0.7)',
+                      background: isSelected ? 'rgba(220, 38, 38, 0.08)' : 'rgba(37, 99, 235, 0.04)',
+                      cursor: 'pointer',
+                      pointerEvents: 'auto',
+                    }
+                  : {}),
               }}
             >
               {op.text}
@@ -105,10 +182,14 @@ function Overlay({ ops, aspect, dragPreview, onImagePointerDown }) {
           );
         }
         if (op.type === 'block') {
+          const debugKey = op._debugKey;
+          const isSelected = debugMode && selectedDebugKey === debugKey;
           return (
             <div
               key={key}
               className="fbs-op fbs-op-block"
+              onClick={debugMode ? () => onSelectDebugOp(op) : undefined}
+              title={debugMode ? `${op.fieldId || 'block'} (${op.x}, ${op.y}, ${op.w}×${op.h}, sz=${op.size})` : undefined}
               style={{
                 left: op.x,
                 top: op.y,
@@ -118,6 +199,14 @@ function Overlay({ ops, aspect, dragPreview, onImagePointerDown }) {
                 lineHeight: `${op.lineHeight}px`,
                 textAlign: op.align || 'center',
                 fontFamily: op.fontFamily,
+                ...(debugMode
+                  ? {
+                      outline: isSelected ? '1.5px solid #dc2626' : '1px dashed rgba(16, 185, 129, 0.8)',
+                      background: isSelected ? 'rgba(220, 38, 38, 0.08)' : 'rgba(16, 185, 129, 0.04)',
+                      cursor: 'pointer',
+                      pointerEvents: 'auto',
+                    }
+                  : {}),
               }}
             >
               {(op.lines || []).join('\n')}
@@ -205,8 +294,43 @@ export default function PanPdfPreview({
   const pageRefs = useRef([]);
   const autoFitRef = useRef(true);
   const [dragPreview, setDragPreview] = useState(null);
+  const debugEnabled = useMemo(() => isCoordDebugEnabled(), []);
+  const [showGrid, setShowGrid] = useState(() => isCoordDebugEnabled());
+  const [selectedDebugKey, setSelectedDebugKey] = useState(null);
+  const [debugOverrides, setDebugOverrides] = useState({});
 
-  const ops = useMemo(() => buildOverlays(data), [data, buildOverlays]);
+  const ops = useMemo(() => {
+    const raw = buildOverlays(data);
+    if (!debugEnabled) return raw;
+    return raw.map((op, idx) => {
+      const debugKey = `${op.page}-${op.fieldId || op.type}-${idx}`;
+      const patch = debugOverrides[debugKey];
+      return patch ? { ...op, ...patch, _debugKey: debugKey } : { ...op, _debugKey: debugKey };
+    });
+  }, [data, buildOverlays, debugEnabled, debugOverrides]);
+
+  const selectedDebugOp = useMemo(
+    () => (debugEnabled && selectedDebugKey ? ops.find((op) => op._debugKey === selectedDebugKey) : null),
+    [debugEnabled, selectedDebugKey, ops]
+  );
+
+  const nudgeDebugOp = (patch) => {
+    if (!selectedDebugOp) return;
+    const k = selectedDebugOp._debugKey;
+    setDebugOverrides((prev) => ({
+      ...prev,
+      [k]: {
+        x: selectedDebugOp.x,
+        y: selectedDebugOp.y,
+        w: selectedDebugOp.w,
+        h: selectedDebugOp.h,
+        size: selectedDebugOp.size,
+        align: selectedDebugOp.align || 'left',
+        ...(prev[k] || {}),
+        ...patch,
+      },
+    }));
+  };
   const signatureAspect = data.signatureAspect || DEFAULT_SIGNATURE_ASPECT;
   const documents = useMemo(
     () => (Array.isArray(data?.documents) ? data.documents : []).filter((doc) => doc && doc.src),
@@ -404,6 +528,20 @@ export default function PanPdfPreview({
               <Maximize2 size={13} />
             </button>
           </Tooltip>
+          {debugEnabled && (
+            <>
+              <div className="fbs-dock-divider" />
+              <button
+                type="button"
+                className="fbs-dock-zoom"
+                style={showGrid ? { background: '#2563eb', color: '#fff' } : undefined}
+                onClick={() => setShowGrid((v) => !v)}
+                title="Toggle developer coordinate grid"
+              >
+                Grid
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -468,11 +606,15 @@ export default function PanPdfPreview({
                     ) : (
                       <div className="fbs-page-blank" aria-hidden="true" />
                     )}
+                    {debugEnabled && showGrid && <DebugGrid pageSize={pageSize} />}
                     <Overlay
                       ops={ops.filter((op) => op.page === index + 1)}
                       aspect={signatureAspect}
                       dragPreview={dragPreview}
                       onImagePointerDown={beginImageDrag}
+                      debugMode={debugEnabled && showGrid}
+                      selectedDebugKey={selectedDebugKey}
+                      onSelectDebugOp={(op) => setSelectedDebugKey(op._debugKey)}
                     />
                   </div>
                 </div>
@@ -484,6 +626,49 @@ export default function PanPdfPreview({
           </div>
         )}
       </div>
+
+      {debugEnabled && showGrid && selectedDebugOp && (
+        <div
+          style={{
+            position: 'sticky',
+            bottom: 8,
+            margin: '0 8px 8px auto',
+            width: 280,
+            background: '#0f172a',
+            color: '#f8fafc',
+            borderRadius: 8,
+            padding: '8px 10px',
+            fontSize: 11,
+            zIndex: 30,
+            boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontWeight: 600 }}>
+            <span>{selectedDebugOp.fieldId || selectedDebugOp.type} (P{selectedDebugOp.page})</span>
+            <button
+              type="button"
+              onClick={() => setSelectedDebugKey(null)}
+              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+            >
+              ✕
+            </button>
+          </div>
+          <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#cbd5e1', marginBottom: 6 }}>
+            {`{ x: ${selectedDebugOp.x}, top: ${selectedDebugOp.y}, w: ${selectedDebugOp.w}, h: ${selectedDebugOp.h} } sz=${selectedDebugOp.size}`}
+          </div>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => nudgeDebugOp({ x: Math.round((selectedDebugOp.x - 1) * 10) / 10 })}>X-1</button>
+            <button type="button" onClick={() => nudgeDebugOp({ x: Math.round((selectedDebugOp.x + 1) * 10) / 10 })}>X+1</button>
+            <button type="button" onClick={() => nudgeDebugOp({ y: Math.round((selectedDebugOp.y - 1) * 10) / 10 })}>Y-1</button>
+            <button type="button" onClick={() => nudgeDebugOp({ y: Math.round((selectedDebugOp.y + 1) * 10) / 10 })}>Y+1</button>
+            <button type="button" onClick={() => nudgeDebugOp({ size: Math.max(6, Math.round((selectedDebugOp.size - 0.5) * 10) / 10) })}>Sz-</button>
+            <button type="button" onClick={() => nudgeDebugOp({ size: Math.round((selectedDebugOp.size + 0.5) * 10) / 10 })}>Sz+</button>
+            <button type="button" onClick={() => nudgeDebugOp({ align: selectedDebugOp.align === 'center' ? 'left' : 'center' })}>
+              {selectedDebugOp.align || 'left'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -38,6 +38,7 @@ enum FormBuilderFormKey {
   PAN_CORRECTION
   MARRIAGE_REGISTRATION
   PROPERTY_TAX_NAME_TRANSFER
+  NON_CREAMY_LAYER
 }
 
 enum FormBuilderStatus {
