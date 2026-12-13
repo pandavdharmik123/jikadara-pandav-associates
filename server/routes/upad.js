@@ -5,15 +5,223 @@ import { startOfDayIST, endOfDayIST } from '../lib/dateUtils.js';
 
 const router = Router();
 
+async function ensureUpadUser(ownerUserId, { upadUserId, userName }) {
+  if (upadUserId) {
+    const found = await prisma.upadUser.findFirst({
+      where: { id: upadUserId, ownerUserId, isDeleted: false },
+    });
+    if (!found) {
+      return { error: 'Selected Upad user not found', status: 404 };
+    }
+    return { upadUser: found };
+  }
+
+  const cleanName = String(userName || '').trim();
+  if (!cleanName) {
+    return { error: 'User name is required', status: 400 };
+  }
+
+  const existing = await prisma.upadUser.findFirst({
+    where: {
+      ownerUserId,
+      name: { equals: cleanName, mode: 'insensitive' },
+    },
+  });
+
+  if (existing) {
+    if (existing.isDeleted) {
+      const restored = await prisma.upadUser.update({
+        where: { id: existing.id },
+        data: { isDeleted: false, name: cleanName },
+      });
+      return { upadUser: restored };
+    }
+    return { upadUser: existing };
+  }
+
+  const created = await prisma.upadUser.create({
+    data: { ownerUserId, name: cleanName },
+  });
+  return { upadUser: created };
+}
+
+// ─── Page-Local Upad Users (scoped to logged-in user) ──────────────────────
+
+/**
+ * GET /api/upad/users
+ * List page-local Upad users for the logged-in user.
+ * Safely backfills any distinct userName from existing Upad rows for this user.
+ */
+router.get('/users', requireAuth, async (req, res) => {
+  try {
+    const ownerUserId = req.user.id;
+
+    // Non-destructive backfill from existing Upad entries owned by this user
+    const distinctRows = await prisma.upad.findMany({
+      where: { userId: ownerUserId, isDeleted: false },
+      select: { userName: true },
+      distinct: ['userName'],
+    });
+    const namesToSeed = distinctRows
+      .map((r) => String(r.userName || '').trim())
+      .filter(Boolean);
+
+    if (namesToSeed.length > 0) {
+      await prisma.upadUser.createMany({
+        data: namesToSeed.map((name) => ({ ownerUserId, name })),
+        skipDuplicates: true,
+      });
+    }
+
+    const users = await prisma.upadUser.findMany({
+      where: { ownerUserId, isDeleted: false },
+      orderBy: { name: 'asc' },
+    });
+
+    res.json({ users });
+  } catch (err) {
+    console.error('Failed to fetch Upad users:', err);
+    res.status(500).json({ error: 'Failed to fetch Upad users' });
+  }
+});
+
+/**
+ * POST /api/upad/users
+ * Create (or restore) a page-local Upad user for the logged-in user
+ */
+router.post('/users', requireAuth, async (req, res) => {
+  try {
+    const ownerUserId = req.user.id;
+    const cleanName = String(req.body?.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'User name is required' });
+    }
+
+    const existing = await prisma.upadUser.findFirst({
+      where: {
+        ownerUserId,
+        name: { equals: cleanName, mode: 'insensitive' },
+      },
+    });
+
+    if (existing) {
+      if (!existing.isDeleted) {
+        return res.status(400).json({ error: 'User already exists in Upad list' });
+      }
+      const restored = await prisma.upadUser.update({
+        where: { id: existing.id },
+        data: { isDeleted: false, name: cleanName },
+      });
+      return res.status(201).json({ user: restored });
+    }
+
+    const user = await prisma.upadUser.create({
+      data: { ownerUserId, name: cleanName },
+    });
+
+    res.status(201).json({ user });
+  } catch (err) {
+    console.error('Create Upad user error:', err);
+    res.status(500).json({ error: 'Failed to create Upad user' });
+  }
+});
+
+/**
+ * PUT /api/upad/users/:userId
+ * Rename a page-local Upad user (and keep linked Upad records' userName in sync)
+ */
+router.put('/users/:userId', requireAuth, async (req, res) => {
+  try {
+    const ownerUserId = req.user.id;
+    const { userId } = req.params;
+    const cleanName = String(req.body?.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'User name is required' });
+    }
+
+    const existing = await prisma.upadUser.findFirst({
+      where: { id: userId, ownerUserId, isDeleted: false },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Upad user not found' });
+    }
+
+    const duplicate = await prisma.upadUser.findFirst({
+      where: {
+        ownerUserId,
+        id: { not: userId },
+        name: { equals: cleanName, mode: 'insensitive' },
+        isDeleted: false,
+      },
+    });
+    if (duplicate) {
+      return res.status(400).json({ error: 'Another user with this name already exists' });
+    }
+
+    const [updatedUser] = await prisma.$transaction([
+      prisma.upadUser.update({
+        where: { id: userId },
+        data: { name: cleanName },
+      }),
+      prisma.upad.updateMany({
+        where: {
+          userId: ownerUserId,
+          OR: [
+            { upadUserId: userId },
+            { upadUserId: null, userName: { equals: existing.name, mode: 'insensitive' } },
+          ],
+        },
+        data: { userName: cleanName, upadUserId: userId },
+      }),
+    ]);
+
+    res.json({ user: updatedUser });
+  } catch (err) {
+    console.error('Update Upad user error:', err);
+    res.status(500).json({ error: 'Failed to update Upad user' });
+  }
+});
+
+/**
+ * DELETE /api/upad/users/:userId
+ * Soft-delete a page-local Upad user (does not delete historical Upad entries)
+ */
+router.delete('/users/:userId', requireAuth, async (req, res) => {
+  try {
+    const ownerUserId = req.user.id;
+    const { userId } = req.params;
+
+    const existing = await prisma.upadUser.findFirst({
+      where: { id: userId, ownerUserId, isDeleted: false },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Upad user not found' });
+    }
+
+    await prisma.upadUser.update({
+      where: { id: userId },
+      data: { isDeleted: true },
+    });
+
+    res.json({ message: 'Upad user removed' });
+  } catch (err) {
+    console.error('Delete Upad user error:', err);
+    res.status(500).json({ error: 'Failed to delete Upad user' });
+  }
+});
+
+// ─── Upad Entries (scoped to logged-in user) ───────────────────────────────
+
 /**
  * GET /api/upad
- * Get all active Upad entries with optional filters (userName, date range, search)
+ * Get all active Upad entries for the logged-in user with optional filters
  */
 router.get('/', requireAuth, async (req, res) => {
   try {
     const { userName, startDate, endDate, fyStartDate, fyEndDate, search } = req.query;
 
     const whereClause = {
+      userId: req.user.id,
       isDeleted: false,
     };
 
@@ -21,7 +229,6 @@ router.get('/', requireAuth, async (req, res) => {
       whereClause.userName = { equals: userName.trim(), mode: 'insensitive' };
     }
 
-    // Date filtering (specific range or financial year)
     const effectiveStart = startDate || fyStartDate;
     const effectiveEnd = endDate || fyEndDate;
 
@@ -47,7 +254,6 @@ router.get('/', requireAuth, async (req, res) => {
       ],
     });
 
-    // Compute summary metrics
     const totalAmount = upads.reduce((sum, item) => sum + Number(item.amount), 0);
     const uniqueUsers = new Set(
       upads
@@ -71,12 +277,12 @@ router.get('/', requireAuth, async (req, res) => {
 
 /**
  * GET /api/upad/:id
- * Get single active Upad record by ID
+ * Get single active Upad record by ID (scoped to logged-in user)
  */
 router.get('/:id', requireAuth, async (req, res) => {
   try {
     const upad = await prisma.upad.findFirst({
-      where: { id: req.params.id, isDeleted: false },
+      where: { id: req.params.id, userId: req.user.id, isDeleted: false },
     });
 
     if (!upad) {
@@ -92,18 +298,19 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 /**
  * POST /api/upad
- * Create a new Upad record with direct userName text
+ * Create a new Upad record linked to a page-local UpadUser
  */
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { date, userName, description, amount } = req.body;
+    const { date, upadUserId, userName, description, amount } = req.body;
 
     if (!date) {
       return res.status(400).json({ error: 'Date is required' });
     }
 
-    if (!userName || !userName.trim()) {
-      return res.status(400).json({ error: 'User name is required' });
+    const resolved = await ensureUpadUser(req.user.id, { upadUserId, userName });
+    if (resolved.error) {
+      return res.status(resolved.status).json({ error: resolved.error });
     }
 
     if (!description || !description.trim()) {
@@ -118,7 +325,8 @@ router.post('/', requireAuth, async (req, res) => {
       data: {
         date: startOfDayIST(date),
         userId: req.user.id,
-        userName: userName.trim(),
+        upadUserId: resolved.upadUser.id,
+        userName: resolved.upadUser.name,
         description: description.trim(),
         amount: Number(amount),
       },
@@ -133,15 +341,15 @@ router.post('/', requireAuth, async (req, res) => {
 
 /**
  * PUT /api/upad/:id
- * Update an existing Upad record
+ * Update an existing Upad record (scoped to logged-in user)
  */
 router.put('/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    const { date, userName, description, amount } = req.body;
+    const { date, upadUserId, userName, description, amount } = req.body;
 
     const existing = await prisma.upad.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, userId: req.user.id, isDeleted: false },
     });
 
     if (!existing) {
@@ -154,11 +362,13 @@ router.put('/:id', requireAuth, async (req, res) => {
       updateData.date = startOfDayIST(date);
     }
 
-    if (userName !== undefined) {
-      if (!userName.trim()) {
-        return res.status(400).json({ error: 'User name cannot be empty' });
+    if (upadUserId !== undefined || userName !== undefined) {
+      const resolved = await ensureUpadUser(req.user.id, { upadUserId, userName });
+      if (resolved.error) {
+        return res.status(resolved.status).json({ error: resolved.error });
       }
-      updateData.userName = userName.trim();
+      updateData.upadUserId = resolved.upadUser.id;
+      updateData.userName = resolved.upadUser.name;
     }
 
     if (description !== undefined) {
@@ -189,14 +399,14 @@ router.put('/:id', requireAuth, async (req, res) => {
 
 /**
  * DELETE /api/upad/:id
- * Soft delete an Upad record
+ * Soft delete an Upad record (scoped to logged-in user)
  */
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
 
     const existing = await prisma.upad.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, userId: req.user.id, isDeleted: false },
     });
 
     if (!existing) {

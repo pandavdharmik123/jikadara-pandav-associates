@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Card, Typography, Button, Table, Space, Avatar, Row, Col, Popconfirm, message, Tag, Grid } from 'antd';
-import { Plus, Wallet, TrendingUp, PiggyBank, Edit, Trash2, Calendar, Download, NotebookText } from 'lucide-react';
+import { Plus, Wallet, TrendingUp, PiggyBank, Edit, Trash2, Calendar, Download, NotebookText, Users } from 'lucide-react';
 import html2pdf from 'html2pdf.js';
 import { useUpads, useDeleteUpad } from '../../hooks/useUpad';
 import { useDashboardStats } from '../../hooks/useReports';
 import { useGeneralExpenses } from '../../hooks/useGeneralExpenses';
 import useAuthStore from '../../store/authStore';
 import AddEditUpadModal from './AddEditUpadModal';
+import ManageUpadUsersModal from './ManageUpadUsersModal';
 import UpadReportPrintLayout from './UpadReportPrintLayout';
 import { CardSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
@@ -29,6 +30,7 @@ export default function UpadList() {
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
+  const [usersModalVisible, setUsersModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
 
   // Queries & Mutations
@@ -284,6 +286,12 @@ export default function UpadList() {
               aria-label="Export PDF"
               title="Export PDF"
             />
+            <Button
+              icon={<Users size={15} />}
+              onClick={() => setUsersModalVisible(true)}
+            >
+              Manage Users
+            </Button>
             <Button type="primary" icon={<Plus size={15} />} onClick={handleOpenAddModal}>
               Add upad
             </Button>
@@ -536,6 +544,12 @@ export default function UpadList() {
         visible={modalVisible}
         record={editingRecord}
         onClose={handleCloseModal}
+      />
+
+      {/* Page-local Upad Users Modal */}
+      <ManageUpadUsersModal
+        visible={usersModalVisible}
+        onClose={() => setUsersModalVisible(false)}
       />
 
       {/* Hidden Print Layout for PDF Export */}
