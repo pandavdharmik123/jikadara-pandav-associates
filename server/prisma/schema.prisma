@@ -78,6 +78,7 @@ model User {
   officeSplitUsers    OfficeSplitUser[]
   invoices            Invoice[]
   upads               Upad[]
+  upadUsers           UpadUser[] @relation("UpadUsersOwned")
   pedhinamus          Pedhinamu[]
   jantriCalculations  JantriCalculation[]
   mortgageStampDutyCalcs MortgageStampDutyCalculation[]
@@ -332,6 +333,7 @@ model Invoice {
 model Upad {
   id          String    @id @default(uuid())
   userId      String
+  upadUserId  String?
   userName    String    @default("")
   date        DateTime  @default(now())
   description String    @default("")
@@ -341,12 +343,29 @@ model Upad {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  upadUser UpadUser? @relation(fields: [upadUserId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([upadUserId])
   @@index([date])
   @@index([isDeleted])
   @@index([deletedAt])
+}
+
+model UpadUser {
+  id          String   @id @default(uuid())
+  ownerUserId String
+  name        String
+  isDeleted   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner User   @relation("UpadUsersOwned", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  upads Upad[]
+
+  @@unique([ownerUserId, name])
+  @@index([ownerUserId, isDeleted])
 }
 
 // ─── Pedhinamu (Dynamic Family Tree Drafts) ─────────────
