@@ -19,6 +19,11 @@ import IncomeDetailsForm from './IncomeDetailsForm';
 import FamilyMembersTable from './FamilyMembersTable';
 import SchoolCertificateTable from './SchoolCertificateTable';
 import DeclarationForm from './DeclarationForm';
+import {
+  computeYearTotalIncome,
+  createEmptyYearlyBreakdown,
+  getThreeYearLabelsFromFy,
+} from '../../constants/nonCreamyLayerData';
 
 export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAllErrors = false }) {
   const [activeKeys, setActiveKeys] = useState([
@@ -32,15 +37,89 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
   const getError = (key) => (showAllErrors || touched[key] ? errors[key] : undefined);
 
   const handleUpdate = (section, field, value) => {
-    const errKey = `${section}.${field}`;
-    setTouched((prev) => ({ ...prev, [errKey]: true }));
-    onChange({
+    const patch = field && typeof field === 'object' ? field : { [field]: value };
+    setTouched((prev) => {
+      const next = { ...prev };
+      Object.keys(patch).forEach((k) => {
+        next[`${section}.${k}`] = true;
+      });
+      return next;
+    });
+
+    const nextData = {
       ...data,
       [section]: {
         ...(data?.[section] || {}),
-        [field]: value,
+        ...patch,
       },
-    });
+    };
+
+    // Auto-sync Family Members #1 (Father) and #2 (Mother) from Section 1
+    // unless the user has manually overridden those fields.
+    if (
+      section === 'applicant' &&
+      ('fatherName' in patch || 'motherName' in patch || 'occupation' in patch)
+    ) {
+      const prevApp = data?.applicant || {};
+      const nextApp = nextData.applicant;
+      const existing = Array.isArray(data?.panchanamu?.familyMembers)
+        ? [...data.panchanamu.familyMembers]
+        : [];
+      const m0 = { name: '', age: '', relation: '', occupation: '', ...(existing[0] || {}) };
+      const m1 = { name: '', age: '', relation: '', occupation: '', ...(existing[1] || {}) };
+
+      if ('fatherName' in patch && (!m0.name || m0.name === prevApp.fatherName)) {
+        m0.name = nextApp.fatherName || '';
+        if (m0.name && !m0.relation) m0.relation = 'પિતા';
+      }
+      if ('occupation' in patch && (!m0.occupation || m0.occupation === prevApp.occupation)) {
+        m0.occupation = nextApp.occupation || '';
+      }
+      if ('motherName' in patch && (!m1.name || m1.name === prevApp.motherName)) {
+        m1.name = nextApp.motherName || '';
+        if (m1.name && !m1.relation) m1.relation = 'માતા';
+        if (m1.name && !m1.occupation) m1.occupation = 'ઘરકામ';
+      }
+
+      existing[0] = m0;
+      existing[1] = m1;
+      nextData.panchanamu = {
+        ...(data?.panchanamu || {}),
+        familyMembers: existing,
+      };
+    }
+
+    // Auto-sync Mamlatdar Title from Taluka unless manually overridden.
+    if (section === 'application' && 'taluka' in patch) {
+      const prevTaluka = data?.application?.taluka || '';
+      const curTitle = data?.declarations?.talatiMamlatdarTitle || '';
+      if (!curTitle || curTitle === prevTaluka) {
+        nextData.declarations = {
+          ...(data?.declarations || {}),
+          talatiMamlatdarTitle: nextData.application.taluka || '',
+        };
+      }
+    }
+
+    // Auto-sync Page 8 3-Year Breakdown column headers from Financial Year.
+    if (section === 'application' && 'financialYear' in patch) {
+      const labels = getThreeYearLabelsFromFy(nextData.application.financialYear);
+      if (labels) {
+        const current = Array.isArray(data?.affidavit?.yearlyBreakdown)
+          ? data.affidavit.yearlyBreakdown
+          : [];
+        nextData.affidavit = {
+          ...(data?.affidavit || {}),
+          yearlyBreakdown: labels.map((label, idx) => ({
+            ...createEmptyYearlyBreakdown(label),
+            ...(current[idx] || {}),
+            yearLabel: label,
+          })),
+        };
+      }
+    }
+
+    onChange(nextData);
   };
 
   const handlePanchChange = (panchKey, field, value) => {
@@ -100,9 +179,22 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
     const current = Array.isArray(data?.affidavit?.yearlyBreakdown)
       ? data.affidavit.yearlyBreakdown
       : [];
-    const next = current.map((item, idx) =>
-      idx === yearIndex ? { ...item, [field]: value } : item
-    );
+    const INCOME_SUM_FIELDS = new Set([
+      'salary',
+      'business',
+      'profession',
+      'agriculture',
+      'wealthIncome',
+      'otherIncome',
+    ]);
+    const next = current.map((item, idx) => {
+      if (idx !== yearIndex) return item;
+      const updated = { ...item, [field]: value };
+      if (INCOME_SUM_FIELDS.has(field)) {
+        updated.eligibleIncome = computeYearTotalIncome(updated);
+      }
+      return updated;
+    });
     onChange({
       ...data,
       affidavit: {
@@ -119,9 +211,9 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         <span className="fbs-section-title">
           <SectionIcon icon={UserCheck} />
           1. Common Applicant Details (Centralized)
-          <Tag color="blue" style={{ marginLeft: 8, fontSize: 10 }}>
+          {/* <Tag color="blue" style={{ marginLeft: 8, fontSize: 10 }}>
             Auto-fills all 8 pages
-          </Tag>
+          </Tag> */}
         </span>
       ),
       children: (
@@ -146,6 +238,7 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         <PersonalDetailsForm personal={data?.personal} onUpdate={handleUpdate} />
       ),
     },
+    /*
     {
       key: 'employment',
       label: (
@@ -170,6 +263,7 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         <PropertyDetailsForm property={data?.property} onUpdate={handleUpdate} />
       ),
     },
+    */
     {
       key: 'income',
       label: (
@@ -199,6 +293,7 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         <DeclarationForm
           declarations={data?.declarations}
           affidavit={data?.affidavit}
+          taluka={data?.application?.taluka}
           onUpdate={handleUpdate}
         />
       ),
@@ -221,6 +316,7 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         />
       ),
     },
+    /*
     {
       key: 'school',
       label: (
@@ -238,15 +334,23 @@ export default function NonCreamyLayerForm({ data, onChange, errors = {}, showAl
         />
       ),
     },
+    */
   ];
 
   return (
-    <Collapse
-      className="fbs-sections"
-      activeKey={activeKeys}
-      onChange={(keys) => setActiveKeys(Array.isArray(keys) ? keys : [keys])}
-      items={items}
-      expandIconPosition="end"
-    />
+    <div className="fbs-form-pane">
+      <div className="fbs-form-scroll">
+        <Collapse
+          activeKey={activeKeys}
+          onChange={(keys) => setActiveKeys(Array.isArray(keys) ? keys : [keys])}
+          bordered={false}
+          items={items.map((item) => ({
+            ...item,
+            children: <div className="fbs-section-body">{item.children}</div>,
+          }))}
+          expandIconPosition="end"
+        />
+      </div>
+    </div>
   );
 }

@@ -1,7 +1,18 @@
-import { Collapse, Input } from 'antd';
+import { Collapse, Input, Select } from 'antd';
 import { Field, GujaratiFontInput } from './FormPrimitives';
 
+const EMPLOYMENT_CATEGORY_OPTIONS = [
+  { value: 'constitutional', label: '(A) બંધારણીય હોદ્દાઓ (Constitutional Posts)' },
+  { value: 'govt', label: '(B-1) સરકારી નોકરી (Government Service)' },
+  { value: 'intl', label: '(B-2/3) આંતરરાષ્ટ્રીય સંગઠન / મૃત્યુ / અશક્તતા' },
+  { value: 'psu_private', label: '(C) જાહેર સાહસ / ખાનગી સાહસ (PSU / Private)' },
+  { value: 'armed_prof', label: '(D-E) સશસ્ત્ર દળો & વ્યવસાયી વર્ગ (Armed / Professional)' },
+];
+
 export default function EmploymentDetailsForm({ employment = {}, onUpdate }) {
+  const activeCategories = Array.isArray(employment.activeCategories)
+    ? employment.activeCategories
+    : [];
   const items = [
     {
       key: 'constitutional',
@@ -257,5 +268,27 @@ export default function EmploymentDetailsForm({ employment = {}, onUpdate }) {
     },
   ];
 
-  return <Collapse size="small" ghost items={items} />;
+  const visibleItems =
+    activeCategories.length > 0
+      ? items.filter((item) => activeCategories.includes(item.key))
+      : [];
+
+  return (
+    <div>
+      <Field label="લાગુ પડતી નોકરી / વ્યવસાયની કેટેગરી પસંદ કરો (Select Applicable Categories)" optional>
+        <Select
+          mode="multiple"
+          allowClear
+          style={{ width: '100%' }}
+          placeholder="Select if parent/spouse holds any post/employment (optional)"
+          value={activeCategories}
+          onChange={(vals) => onUpdate('employment', 'activeCategories', vals)}
+          options={EMPLOYMENT_CATEGORY_OPTIONS}
+        />
+      </Field>
+      {visibleItems.length > 0 && (
+        <Collapse size="small" ghost defaultActiveKey={activeCategories} items={visibleItems} />
+      )}
+    </div>
+  );
 }

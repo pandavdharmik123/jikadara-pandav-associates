@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Button, Input } from 'antd';
 import { Plus, Trash2, Users } from 'lucide-react';
 import { Field, GujaratiFontInput } from './FormPrimitives';
@@ -13,6 +14,7 @@ export default function FamilyMembersTable({
   const p1 = panchanamu.panch1 || {};
   const p2 = panchanamu.panch2 || {};
   const members = Array.isArray(panchanamu.familyMembers) ? panchanamu.familyMembers : [];
+  const autoFilledRef = useRef(false);
 
   const fillParents = () => {
     const next = [...members];
@@ -30,6 +32,16 @@ export default function FamilyMembersTable({
     };
     onFamilyChange(next);
   };
+
+  useEffect(() => {
+    if (autoFilledRef.current) return;
+    const hasParentInput = Boolean(applicant.fatherName || applicant.motherName);
+    const isRowEmpty = (m) => !m || (!m.name && !m.age && !m.relation && !m.occupation);
+    if (hasParentInput && isRowEmpty(members[0]) && isRowEmpty(members[1])) {
+      autoFilledRef.current = true;
+      fillParents();
+    }
+  }, [applicant.fatherName, applicant.motherName]);
 
   const updateMember = (idx, key, val) => {
     const next = members.map((m, i) => (i === idx ? { ...m, [key]: val } : m));

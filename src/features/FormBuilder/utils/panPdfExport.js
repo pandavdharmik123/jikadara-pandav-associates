@@ -226,7 +226,9 @@ export async function downloadPdf(data, options = {}) {
   const surname = data?.lastName || data?.nameA?.last;
   const prefix = options.filePrefix || 'PAN-Application';
   link.href = url;
-  link.download = `${prefix}${surname ? `-${safeName(surname)}` : ''}.pdf`;
+  link.download = options.fileName
+    ? options.fileName
+    : `${prefix}${surname ? `-${safeName(surname)}` : ''}.pdf`;
   document.body.appendChild(link);
   link.click();
   link.remove();

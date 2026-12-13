@@ -2,6 +2,16 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Card, Input, Button, Checkbox, Select, Typography, Space, Tooltip, message, Row, Col, Divider, Segmented, Tag } from 'antd';
 import { Copy, Download, Hash, Languages, Check } from 'lucide-react';
 import { convertUnicodeToGhanshyamLegacy } from '../../utils/ghanshyamLegacy';
+import {
+  guDigits,
+  guWords0to99,
+  guHundreds,
+  guScalesIntl,
+  normalizeToDigits,
+  toGujaratiDigits,
+  formatIndianNumber,
+  numberToWordsGujaratiIndian,
+} from '../../utils/gujaratiNumberToWords';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -12,41 +22,6 @@ const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"
 const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
 const scalesIndian = ["", "Thousand", "Lakh", "Crore", "Arab", "Kharab", "Nil", "Padma", "Shankh", "Mahashankh"];
 const scalesIntl = ["", "Thousand", "Million", "Billion", "Trillion", "Quadrillion", "Quintillion", "Sextillion"];
-
-// Gujarati Constants
-const guDigits = ["૦", "૧", "૨", "૩", "૪", "૫", "૬", "૭", "૮", "૯"];
-
-const guWords0to99 = [
-  "શૂન્ય", "એક", "બે", "ત્રણ", "ચાર", "પાંચ", "છ", "સાત", "આઠ", "નવ",
-  "દસ", "અગિયાર", "બાર", "તેર", "ચૌદ", "પંદર", "સોળ", "સત્તર", "અઢાર", "ઓગણીસ",
-  "વીસ", "એકવીસ", "બાવીસ", "તેવીસ", "ચોવીસ", "પચીસ", "છવીસ", "સત્તાવીસ", "અઠ્ઠાવીસ", "ઓગણત્રીસ",
-  "ત્રીસ", "એકત્રીસ", "બત્રીસ", "તેત્રીસ", "ચોત્રીસ", "પાંત્રીસ", "છત્રીસ", "સાડત્રીસ", "આડત્રીસ", "ઓગણચાલીસ",
-  "ચાલીસ", "એકતાલીસ", "બેતાલીસ", "તેતાલીસ", "ચુંમાલીસ", "પિસ્તાલીસ", "છેતાલીસ", "સુડતાલીસ", "અડતાલીસ", "ઓગણપચાસ",
-  "પચાસ", "એકાવન", "બાવન", "ત્રેપન", "ચોપન", "પંચાવન", "છપ્પન", "સત્તાવન", "અઠ્ઠાવન", "ઓગણસાઈઠ",
-  "સાઈઠ", "એકસઠ", "બાસઠ", "ત્રેસઠ", "ચોસઠ", "પાંસઠ", "છાસઠ", "સડસઠ", "અડસઠ", "અગણોસિત્તેર",
-  "સિત્તેર", "એકોતેર", "બોતેર", "તોતેર", "ચોંતેર", "પંચોતેર", "છોતેર", "સીંતોતેર", "ઈઠોતેર", "ઓગણાએંસી",
-  "એંસી", "એક્યાસી", "બ્યાસી", "ત્યાસી", "ચોર્યાસી", "પંચાસી", "છ્યાસી", "સિત્યાસી", "ઇઠ્યાસી", "નેવ્યાસી",
-  "નેવું", "એકાણું", "બાણું", "ત્રાણું", "ચોરાણું", "પંચાણું", "છન્નું", "સત્તાણું", "અઠ્ઠાણું", "નવ્વાણું"
-];
-
-const guHundreds = ["", "એકસો", "બસો", "ત્રણસો", "ચારસો", "પાંચસો", "છસો", "સાતસો", "આઠસો", "નવસો"];
-const guScalesIndianDefault = ["", "હજાર", "લાખ", "કરોડ", "અરબ", "ખરબ", "નીલ", "પદ્મ", "શંખ", "મહાશંખ"];
-const guScalesIntl = ["", "હજાર", "મિલિયન", "બિલિયન", "ટ્રિલિયન", "ક્વોડ્રિલિયન", "ક્વિન્ટિલિયન", "સેક્સટિલિયન"];
-
-// Helper: Normalize Gujarati numerals to standard digits
-function normalizeToDigits(str) {
-  if (!str) return '';
-  return String(str).replace(/[૦-૯]/g, d => {
-    const idx = guDigits.indexOf(d);
-    return idx !== -1 ? idx : d;
-  });
-}
-
-// Helper: Convert standard digits to Gujarati numerals
-function toGujaratiDigits(str) {
-  if (!str) return '';
-  return String(str).replace(/[0-9]/g, d => guDigits[parseInt(d, 10)]);
-}
 
 function numberToWordsIndian(numStr) {
   if (numStr === '0') return 'Zero';
@@ -141,53 +116,6 @@ function numberToWordsIntl(numStr) {
   return words.join(" ");
 }
 
-function numberToWordsGujaratiIndian(numStr, arabScale = 'arab') {
-  if (numStr === '0') return guWords0to99[0];
-
-  let n = numStr;
-  let chunks = [];
-
-  let last3 = n.slice(-3);
-  chunks.push(last3);
-  n = n.slice(0, -3);
-
-  while (n.length > 0) {
-    let next2 = n.slice(-2);
-    chunks.push(next2);
-    n = n.slice(0, -2);
-  }
-
-  const scales = [...guScalesIndianDefault];
-  if (arabScale === 'abaj') {
-    scales[4] = "અબજ";
-  }
-
-  let words = [];
-
-  for (let i = chunks.length - 1; i >= 0; i--) {
-    let chunk = parseInt(chunks[i], 10);
-    if (chunk === 0) continue;
-
-    let chunkWords = [];
-    if (i === 0) {
-      let h = Math.floor(chunk / 100);
-      let rem = chunk % 100;
-      if (h > 0) chunkWords.push(guHundreds[h]);
-      if (rem > 0) {
-        chunkWords.push(guWords0to99[rem]);
-      }
-    } else {
-      chunkWords.push(guWords0to99[chunk]);
-      let scale = scales[i] || (arabScale === 'abaj' ? "અબજ" : "કરોડ");
-      chunkWords.push(scale);
-    }
-
-    words.push(chunkWords.join(" "));
-  }
-
-  return words.join(" ");
-}
-
 function numberToWordsGujaratiIntl(numStr) {
   if (numStr === '0') return guWords0to99[0];
 
@@ -219,16 +147,6 @@ function numberToWordsGujaratiIntl(numStr) {
   }
 
   return words.join(" ");
-}
-
-function formatIndianNumber(str) {
-  if (!str) return '';
-  let last3 = str.slice(-3);
-  let other = str.slice(0, -3);
-  if (other !== '') {
-    last3 = ',' + last3;
-  }
-  return other.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + last3;
 }
 
 function formatIntlNumber(str) {

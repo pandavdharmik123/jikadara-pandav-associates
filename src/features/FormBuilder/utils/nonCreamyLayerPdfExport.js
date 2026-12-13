@@ -8,8 +8,19 @@ import {
   NON_CREAMY_LAYER_TEMPLATE_URL,
 } from '../constants/nonCreamyLayerLayout';
 
+function sanitizeUnicodeFileName(name) {
+  return String(name || '')
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export async function downloadNonCreamyLayerPdf(data, options = {}) {
   const ghanshyam = await loadPropertyTaxGhanshyamFont();
+  const applicantName = sanitizeUnicodeFileName(data?.applicant?.fullName);
+  const fileName = applicantName
+    ? `${applicantName} - Non-Creamy-Layer-Certificate.pdf`
+    : 'Non-Creamy-Layer-Certificate.pdf';
   return downloadPdf(data, {
     ...options,
     templateUrl: NON_CREAMY_LAYER_TEMPLATE_URL,
@@ -21,6 +32,7 @@ export async function downloadNonCreamyLayerPdf(data, options = {}) {
     extraFonts: { ghanshyam },
     inkColor: rgb(0, 0, 0),
     filePrefix: 'Non-Creamy-Layer-Certificate',
+    fileName,
   });
 }
 

@@ -30,6 +30,7 @@ export default function PersonalDetailsForm({ personal = {}, onUpdate }) {
           />
         </Field>
 
+        {/*
         <Field label="(૮) પતિનું પૂરું નામ / Spouse's Full Name" optional>
           <GujaratiFontInput
             value={personal.spouseName}
@@ -37,6 +38,7 @@ export default function PersonalDetailsForm({ personal = {}, onUpdate }) {
             placeholder="If applicable"
           />
         </Field>
+        */}
       </div>
 
       <div style={{ marginBottom: 10 }}>

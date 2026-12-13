@@ -1,15 +1,13 @@
 import { NON_CREAMY_LAYER_LAYOUT } from '../constants/nonCreamyLayerLayout';
 import { fitGhanshyamText, fitGhanshyamBlock } from '../constants/propertyTaxFont';
 import { convertUnicodeToGhanshyamLegacy } from '../../../utils/ghanshyamLegacy';
+import { formatIndianCurrency, numberToGujaratiRupeesWords } from '../../../utils/gujaratiNumberToWords';
 
 const GHANSHYAM_FONT = "'Ghanshyam', sans-serif";
-const GUJARATI_RE = /[\u0A80-\u0AFF]/;
+const LATIN_RE = /[A-Za-z]/;
+const DEFAULT_MAX_FONT_SIZE = 14;
 
-function hasGujarati(text) {
-  return GUJARATI_RE.test(String(text || ''));
-}
-
-function fitAsciiText(text, maxWidth, maxSize = 11, minSize = 6.5) {
+function fitAsciiText(text, maxWidth, maxSize = DEFAULT_MAX_FONT_SIZE, minSize = 6.5) {
   const len = String(text || '').length || 1;
   const approxPerChar = 0.54;
   const ideal = maxWidth / (len * approxPerChar);
@@ -19,7 +17,9 @@ function fitAsciiText(text, maxWidth, maxSize = 11, minSize = 6.5) {
 function prepareText(rawValue) {
   const raw = String(rawValue || '').trim();
   if (!raw) return null;
-  if (hasGujarati(raw)) {
+  // Render Gujarati text AND all pure numbers/dates/symbols in Ghanshyam font;
+  // only fall back to standard font when Latin letters (A-Z) are present.
+  if (!LATIN_RE.test(raw)) {
     return {
       text: convertUnicodeToGhanshyamLegacy(raw),
       isGujarati: true,
@@ -30,8 +30,8 @@ function prepareText(rawValue) {
 
 function pushText(ops, page, box, rawValue, options = {}) {
   const prepared = prepareText(rawValue);
-  if (!prepared || !box) return;
-  const maxSize = options.maxSize ?? 11;
+  if (!prepared || !box || box.w <= 0) return;
+  const maxSize = options.maxSize ?? DEFAULT_MAX_FONT_SIZE;
   const minSize = options.minSize ?? 6.5;
   const size = prepared.isGujarati
     ? fitGhanshyamText(prepared.text, box.w - 4, maxSize, minSize)
@@ -47,14 +47,15 @@ function pushText(ops, page, box, rawValue, options = {}) {
     h: box.h,
     size,
     align: options.align || 'left',
+    ...(options.fieldId ? { fieldId: options.fieldId } : {}),
     ...(prepared.isGujarati ? { fontFamily: GHANSHYAM_FONT } : {}),
   });
 }
 
 function pushBlock(ops, page, box, rawValue, options = {}) {
   const prepared = prepareText(rawValue);
-  if (!prepared || !box) return;
-  const maxSize = options.maxSize ?? 10.5;
+  if (!prepared || !box || box.w <= 0) return;
+  const maxSize = options.maxSize ?? DEFAULT_MAX_FONT_SIZE;
   const minSize = options.minSize ?? 6.5;
 
   if (prepared.isGujarati) {
@@ -149,9 +150,11 @@ export function buildNonCreamyLayerOverlays(data = {}) {
   const fullName = applicant.fullName || '';
   const fatherName = applicant.fatherName || '';
   const motherName = applicant.motherName || '';
+  const declarantName = affidavit.declarantRole === 'mother' && motherName ? motherName : fatherName;
   const address = applicant.address || '';
-  const annualIncome = income.annualFamilyIncome || '';
-  const annualIncomeWords = income.annualFamilyIncomeWords || '';
+  const annualIncome = formatIndianCurrency(income.annualFamilyIncome || '');
+  const annualIncomeWords =
+    income.annualFamilyIncomeWords || numberToGujaratiRupeesWords(income.annualFamilyIncome);
   const fy = parseFyParts(application.financialYear);
 
   const permanentAddress = personal.sameAsCurrentAddress
@@ -168,8 +171,8 @@ export function buildNonCreamyLayerOverlays(data = {}) {
     L.page1.dobAndBirthPlace,
     joinNonEmpty([personal.dob, personal.birthPlace])
   );
-  pushText(ops, 1, L.page1.currentAddress, address, { maxSize: 10 });
-  pushText(ops, 1, L.page1.permanentAddress, permanentAddress, { maxSize: 10 });
+  pushText(ops, 1, L.page1.currentAddress, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 1, L.page1.permanentAddress, permanentAddress, { maxSize: DEFAULT_MAX_FONT_SIZE });
   pushText(ops, 1, L.page1.phone, personal.phone);
   pushText(
     ops,
@@ -185,7 +188,7 @@ export function buildNonCreamyLayerOverlays(data = {}) {
   pushText(ops, 1, L.page1.constitutionalPost, employment.constitutionalPost);
   pushText(ops, 1, L.page1.constitutionalPostDate, employment.constitutionalPostDate);
   pushText(ops, 1, L.page1.govtDob, employment.govtDob);
-  pushBlock(ops, 1, L.page1.govtOffice, employment.govtOffice, { maxSize: 9.5 });
+  pushBlock(ops, 1, L.page1.govtOffice, employment.govtOffice, { maxSize: DEFAULT_MAX_FONT_SIZE });
   pushText(ops, 1, L.page1.govtDesignation, employment.govtDesignation);
   pushText(ops, 1, L.page1.govtPayScale, employment.govtPayScale);
   pushText(ops, 1, L.page1.govtJoiningDate, employment.govtJoiningDate);
@@ -205,21 +208,21 @@ export function buildNonCreamyLayerOverlays(data = {}) {
   pushText(ops, 2, L.page2.psuJoinDate, employment.psuJoinDate);
   pushText(ops, 2, L.page2.psuDesignation, employment.psuDesignation);
   pushText(ops, 2, L.page2.psuPayScale, employment.psuPayScale);
-  pushText(ops, 2, L.page2.psuAnnualSalary, employment.psuAnnualSalary);
-  pushText(ops, 2, L.page2.psuFamilyIncome, employment.psuFamilyIncome);
+  pushText(ops, 2, L.page2.psuAnnualSalary, formatIndianCurrency(employment.psuAnnualSalary));
+  pushText(ops, 2, L.page2.psuFamilyIncome, formatIndianCurrency(employment.psuFamilyIncome));
 
   pushText(ops, 2, L.page2.privateName, employment.privateName);
   pushText(ops, 2, L.page2.privateJoinDate, employment.privateJoinDate);
   pushText(ops, 2, L.page2.privateDesignation, employment.privateDesignation);
   pushText(ops, 2, L.page2.privatePayScale, employment.privatePayScale);
-  pushText(ops, 2, L.page2.privateAnnualSalary, employment.privateAnnualSalary);
-  pushText(ops, 2, L.page2.privateFamilyIncome, employment.privateFamilyIncome);
+  pushText(ops, 2, L.page2.privateAnnualSalary, formatIndianCurrency(employment.privateAnnualSalary));
+  pushText(ops, 2, L.page2.privateFamilyIncome, formatIndianCurrency(employment.privateFamilyIncome));
 
   pushText(ops, 2, L.page2.armedRank, employment.armedRank);
   pushText(ops, 2, L.page2.armedPayScale, employment.armedPayScale);
   pushText(ops, 2, L.page2.armedJoinDate, employment.armedJoinDate);
 
-  pushBlock(ops, 2, L.page2.tradeDetails, employment.tradeDetails, { maxSize: 9.5 });
+  pushBlock(ops, 2, L.page2.tradeDetails, employment.tradeDetails, { maxSize: DEFAULT_MAX_FONT_SIZE });
   pushText(ops, 2, L.page2.professionDetails, employment.professionDetails);
 
   pushText(ops, 2, L.page2.agriVillage, property.agriVillage);
@@ -247,75 +250,104 @@ export function buildNonCreamyLayerOverlays(data = {}) {
   pushText(ops, 3, L.page3.urbanUse, property.urbanUse);
 
   // Centralized Annual Family Income
-  pushText(ops, 3, L.page3.annualFamilyIncome, annualIncome, { maxSize: 10 });
-  pushText(ops, 3, L.page3.isTaxPayer, income.isTaxPayer, { maxSize: 10 });
-  pushText(ops, 3, L.page3.aboveWealthTaxLimit, income.aboveWealthTaxLimit, { maxSize: 10 });
-  pushBlock(ops, 3, L.page3.otherInfo, income.otherInfo, { maxSize: 9.5 });
+  pushText(ops, 3, L.page3.annualFamilyIncome, annualIncome, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 3, L.page3.isTaxPayer, income.isTaxPayer, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 3, L.page3.aboveWealthTaxLimit, income.aboveWealthTaxLimit, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushBlock(ops, 3, L.page3.otherInfo, income.otherInfo, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   // ── Page 4: Applicant Undertaking ───────────────────────────────────
   pushText(ops, 4, L.page4.place, application.place);
   pushText(ops, 4, L.page4.date, application.date);
 
   // ── Page 5: Talati / Mamlatdar & Statement ──────────────────────────
-  pushText(ops, 5, L.page5.memoNumber, declarations.memoNumber, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.memoOffice, declarations.talatiOfficePlace || application.district, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.memoDate, declarations.memoDate, { maxSize: 9.5 });
+  pushText(ops, 5, L.page5.memoNumber, declarations.memoNumber, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.memoOffice, declarations.talatiOfficePlace || application.district, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 5, L.page5.memoDate, declarations.memoDate, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
-  pushText(ops, 5, L.page5.talatiTaluka, application.taluka, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.talatiApplicantName, fullName, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.talatiAddress, address, { maxSize: 8.5 });
-  pushText(ops, 5, L.page5.talatiDate, declarations.talatiReportDate || application.date, { maxSize: 9 });
-  pushText(ops, 5, L.page5.talatiMamlatdarTitle, declarations.talatiMamlatdarTitle, { maxSize: 9 });
-  pushText(ops, 5, L.page5.talatiFatherName, fatherName, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.talatiOccupation, applicant.occupation, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.talatiFy, fy.start2 && fy.end2 ? `${fy.start2}-${fy.end2}` : fy.full, { maxSize: 9 });
-  pushText(ops, 5, L.page5.talatiIncome, annualIncome, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.talatiIncomeWords, annualIncomeWords, { maxSize: 9 });
-  pushText(ops, 5, L.page5.talatiCaste, applicant.caste, { maxSize: 9.5 });
+  pushText(ops, 5, L.page5.talatiTaluka, application.taluka, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiApplicantName, fullName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiAddress, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  const talatiDateVal = declarations.talatiReportDate || application.date;
+  if (String(talatiDateVal || '').trim()) {
+    ops.push({
+      type: 'rect',
+      page: 5,
+      x: 117.5,
+      y: L.page5.talatiDate.top + 1,
+      w: 54,
+      h: L.page5.talatiDate.h - 2,
+      fill: '#ffffff',
+    });
+    pushText(ops, 5, L.page5.talatiDate, talatiDateVal, { maxSize: DEFAULT_MAX_FONT_SIZE, minSize: 14, fieldId: 'talatiDate' });
+  }
+  pushText(ops, 5, L.page5.talatiMamlatdarTitle, declarations.talatiMamlatdarTitle || application.taluka, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiFatherName, declarantName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiOccupation, applicant.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  const talatiFyVal = fy.start2 && fy.end2 ? `${fy.start2}-${fy.end2}` : fy.full;
+  if (String(talatiFyVal || '').trim()) {
+    ops.push({
+      type: 'rect',
+      page: 5,
+      x: L.page5.talatiFy.x,
+      y: L.page5.talatiFy.top + 1,
+      w: L.page5.talatiFy.w,
+      h: L.page5.talatiFy.h - 2,
+      fill: '#ffffff',
+    });
+    pushText(ops, 5, L.page5.talatiFy, talatiFyVal, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  }
+  pushText(ops, 5, L.page5.talatiIncome, annualIncome, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiIncomeWords, annualIncomeWords, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.talatiCaste, applicant.caste, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
-  // Statement (Father/Parent answers)
-  pushText(ops, 5, L.page5.stmtPersonName, fatherName, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtAge, declarations.statementAge, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtOccupation1, applicant.occupation, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtAddress1, address, { maxSize: 9 });
-  pushText(ops, 5, L.page5.stmtTaluka, application.taluka, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtNativePlace, declarations.nativePlace, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtAddress2, address, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtCaste, applicant.caste, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtApplicantName, fullName, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtCourseOrPurpose, declarations.courseOrPurpose, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtOccupation2, applicant.occupation, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtFyStart1, fy.start2, { maxSize: 9 });
-  pushText(ops, 5, L.page5.stmtFyEnd1, fy.end2, { maxSize: 9 });
-  pushText(ops, 5, L.page5.stmtIncome1, annualIncome, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtIncomeWords, annualIncomeWords, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtPropPlace, declarations.statementPropertyPlace, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtPropDetails, declarations.statementPropertyDetails, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtOtherAssetStatus, declarations.statementOtherAssetStatus, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtPropIncome, declarations.statementPropertyIncome, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtFyStart2, fy.start2, { maxSize: 9 });
-  pushText(ops, 5, L.page5.stmtFyEnd2, fy.end2, { maxSize: 9 });
-  pushText(ops, 5, L.page5.stmtIncome2, annualIncome, { maxSize: 9.5 });
-  pushText(ops, 5, L.page5.stmtSignerName, fatherName, { maxSize: 9.5 });
+  // Statement (Parent answers)
+  pushText(ops, 5, L.page5.stmtPersonName, declarantName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtAge, declarations.statementAge, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtOccupation1, applicant.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtAddress1, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtTaluka, application.taluka, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtDistrict, application.district, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtNativePlace, declarations.nativePlace, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtAddress2, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtCaste, applicant.caste, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtApplicantName, fullName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtCourseOrPurpose, declarations.courseOrPurpose, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtOccupation2, applicant.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  const maskAndPush = (box, val) => {
+    if (!String(val || '').trim()) return;
+    ops.push({ type: 'rect', page: 5, x: box.x - 1, y: box.top + 1, w: 15, h: box.h - 1, fill: '#ffffff' });
+    pushText(ops, 5, box, val, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  };
+  maskAndPush(L.page5.stmtFyStart1, fy.start2);
+  maskAndPush(L.page5.stmtFyEnd1, fy.end2);
+  pushText(ops, 5, L.page5.stmtIncome1, annualIncome, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtIncomeWords, annualIncomeWords, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtPropPlace, declarations.statementPropertyPlace, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtPropDetails, declarations.statementPropertyDetails, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtOtherAssetStatus, declarations.statementOtherAssetStatus, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 5, L.page5.stmtPropIncome, formatIndianCurrency(declarations.statementPropertyIncome), { maxSize: DEFAULT_MAX_FONT_SIZE });
+  maskAndPush(L.page5.stmtFyStart2, fy.start2);
+  maskAndPush(L.page5.stmtFyEnd2, fy.end2);
+  pushText(ops, 5, L.page5.stmtIncome2, annualIncome, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   // ── Page 6: Appendix-3 Panchanamu & Appendix-6 School Certificate ───
   const p1 = panchanamu.panch1 || {};
   const p2 = panchanamu.panch2 || {};
-  pushText(ops, 6, L.page6.panch1.name, p1.name, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch1.age, p1.age, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch1.occupation, p1.occupation, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch1.address, p1.address, { maxSize: 9.5 });
+  pushText(ops, 6, L.page6.panch1.name, p1.name, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch1.age, p1.age, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch1.occupation, p1.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch1.address, p1.address, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
-  pushText(ops, 6, L.page6.panch2.name, p2.name, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch2.age, p2.age, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch2.occupation, p2.occupation, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panch2.address, p2.address, { maxSize: 9.5 });
+  pushText(ops, 6, L.page6.panch2.name, p2.name, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch2.age, p2.age, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch2.occupation, p2.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panch2.address, p2.address, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
-  pushText(ops, 6, L.page6.panchFatherName, fatherName, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panchAddress, address, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panchYearsLiving, panchanamu.yearsLiving, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 6, L.page6.panchOccupation, applicant.occupation, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panchApplicantName, fullName, { maxSize: 9.5 });
+  pushText(ops, 6, L.page6.panchFatherName, declarantName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panchAddress, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panchYearsLiving, panchanamu.yearsLiving, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 6, L.page6.panchOccupation, applicant.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panchApplicantName, fullName, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   const familyMembers = Array.isArray(panchanamu.familyMembers) ? panchanamu.familyMembers : [];
   const fTable = L.page6.familyTable;
@@ -324,20 +356,20 @@ export function buildNonCreamyLayerOverlays(data = {}) {
     if (!member) return;
     const hasAny = member.name || member.age || member.relation || member.occupation;
     if (!hasAny) return;
-    pushText(ops, 6, { x: fTable.srNo.x, top, w: fTable.srNo.w, h: fTable.h }, String(idx + 1), { align: 'center', maxSize: 9.5 });
-    pushText(ops, 6, { x: fTable.name.x, top, w: fTable.name.w, h: fTable.h }, member.name, { maxSize: 9.5 });
-    pushText(ops, 6, { x: fTable.age.x, top, w: fTable.age.w, h: fTable.h }, member.age, { align: 'center', maxSize: 9.5 });
-    pushText(ops, 6, { x: fTable.relation.x, top, w: fTable.relation.w, h: fTable.h }, member.relation, { align: 'center', maxSize: 9.5 });
-    pushText(ops, 6, { x: fTable.occupation.x, top, w: fTable.occupation.w, h: fTable.h }, member.occupation, { maxSize: 9 });
+    pushText(ops, 6, { x: fTable.srNo.x, top, w: fTable.srNo.w, h: fTable.h }, String(idx + 1), { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: fTable.name.x, top, w: fTable.name.w, h: fTable.h }, member.name, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: fTable.age.x, top, w: fTable.age.w, h: fTable.h }, member.age, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: fTable.relation.x, top, w: fTable.relation.w, h: fTable.h }, member.relation, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: fTable.occupation.x, top, w: fTable.occupation.w, h: fTable.h }, member.occupation, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
   });
 
-  pushText(ops, 6, L.page6.panchDate, application.date, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.panchPlace, application.place, { maxSize: 9.5 });
+  pushText(ops, 6, L.page6.panchDate, application.date, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.panchPlace, application.place, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
-  pushText(ops, 6, L.page6.schoolName, school.schoolName, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.schoolPlace, school.schoolPlace, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.schoolTaluka, school.schoolTaluka, { maxSize: 9.5 });
-  pushText(ops, 6, L.page6.schoolDistrict, school.schoolDistrict, { maxSize: 9.5 });
+  pushText(ops, 6, L.page6.schoolName, school.schoolName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.schoolPlace, school.schoolPlace, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.schoolTaluka, school.schoolTaluka, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 6, L.page6.schoolDistrict, school.schoolDistrict, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   const schoolRecords = Array.isArray(school.records) ? school.records : [];
   const sTable = L.page6.schoolTable;
@@ -349,53 +381,90 @@ export function buildNonCreamyLayerOverlays(data = {}) {
     const top = sTable.startTop + i * sTable.rowStep;
     const studentLabel = joinNonEmpty([rec.studentName, rec.address], ', ');
     const remarksLabel = joinNonEmpty([rec.dob ? `DOB: ${rec.dob}` : '', rec.remarks], ' | ');
-    pushText(ops, 6, { x: sTable.srNo.x, top, w: sTable.srNo.w, h: sTable.h }, String(i + 1), { align: 'center', maxSize: 9.5 });
-    pushText(ops, 6, { x: sTable.name.x, top, w: sTable.name.w, h: sTable.h }, studentLabel, { maxSize: 8.5 });
-    pushText(ops, 6, { x: sTable.grNo.x, top, w: sTable.grNo.w, h: sTable.h }, rec.grNumber, { align: 'center', maxSize: 9 });
-    pushText(ops, 6, { x: sTable.caste.x, top, w: sTable.caste.w, h: sTable.h }, rec.casteSubCaste, { align: 'center', maxSize: 8.5 });
-    pushText(ops, 6, { x: sTable.remarks.x, top, w: sTable.remarks.w, h: sTable.h }, remarksLabel, { maxSize: 8.5 });
+    pushText(ops, 6, { x: sTable.srNo.x, top, w: sTable.srNo.w, h: sTable.h }, String(i + 1), { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: sTable.name.x, top, w: sTable.name.w, h: sTable.h }, studentLabel, { maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: sTable.grNo.x, top, w: sTable.grNo.w, h: sTable.h }, rec.grNumber, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: sTable.caste.x, top, w: sTable.caste.w, h: sTable.h }, rec.casteSubCaste, { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE });
+    pushText(ops, 6, { x: sTable.remarks.x, top, w: sTable.remarks.w, h: sTable.h }, remarksLabel, { maxSize: DEFAULT_MAX_FONT_SIZE });
   }
 
   // ── Page 7: School Cert Date + Affidavit ────────────────────────────
-  pushText(ops, 7, L.page7.certificateDate, school.certificateDate || application.date, { maxSize: 9.5 });
-  pushText(ops, 7, L.page7.affidavitFatherName, fatherName, { maxSize: 9.5 });
-  pushText(ops, 7, L.page7.affidavitAge, affidavit.age || declarations.statementAge, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 7, L.page7.affidavitReligion, applicant.religion, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 7, L.page7.affidavitCaste, applicant.caste, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 7, L.page7.affidavitSubCaste, applicant.subCaste, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 7, L.page7.affidavitOccupation, applicant.occupation, { maxSize: 9.5, align: 'center' });
-  pushText(ops, 7, L.page7.affidavitAddress, address, { maxSize: 9 });
-  pushText(ops, 7, L.page7.affidavitApplicantName, fullName, { maxSize: 9.5 });
-  pushText(ops, 7, L.page7.clause5Post, affidavit.clause5Post, { maxSize: 9 });
+  pushText(ops, 7, L.page7.certificateDate, school.certificateDate || application.date, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 7, L.page7.affidavitFatherName, declarantName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 7, L.page7.affidavitAge, affidavit.age || declarations.statementAge, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 7, L.page7.affidavitReligion, applicant.religion, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 7, L.page7.affidavitCaste, applicant.caste, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 7, L.page7.affidavitSubCaste, applicant.subCaste, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 7, L.page7.affidavitOccupation, applicant.occupation, { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center' });
+  pushText(ops, 7, L.page7.affidavitAddress, address, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 7, L.page7.affidavitApplicantName, fullName, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 7, L.page7.clause5Post, affidavit.clause5Post, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   // ── Page 8: 3-Year Income Breakdown Table & Signatures ──────────────
   const breakdown = Array.isArray(affidavit.yearlyBreakdown) ? affidavit.yearlyBreakdown : [];
   const iTable = L.page8.incomeTable;
-  pushText(ops, 8, iTable.wealthAssetValue, affidavit.wealthAssetValue, { maxSize: 8.5, align: 'center' });
+  if (String(affidavit.wealthAssetValue || '').trim()) {
+    ops.push({
+      type: 'rect',
+      page: 8,
+      x: iTable.wealthAssetValue.x,
+      y: iTable.wealthAssetValue.top + 1,
+      w: iTable.wealthAssetValue.w,
+      h: iTable.wealthAssetValue.h - 2,
+      fill: '#ffffff',
+    });
+    pushText(ops, 8, iTable.wealthAssetValue, formatIndianCurrency(affidavit.wealthAssetValue), { maxSize: DEFAULT_MAX_FONT_SIZE, align: 'center', fieldId: 'wealthAssetValue' });
+  }
+
+  const ROWS_WITH_TEMPLATE_DASH = new Set(['business', 'profession', 'agriculture', 'wealthIncome', 'otherIncome', 'totalIncome']);
 
   iTable.fyCols.forEach((col, idx) => {
     const yr = breakdown[idx];
     if (!yr) return;
-    pushText(
-      ops,
-      8,
-      { x: col.x, top: iTable.yearHeaderTop, w: col.w, h: iTable.yearHeaderH },
-      yr.yearLabel,
-      { align: 'center', maxSize: 9.5 }
-    );
+    if (String(yr.yearLabel || '').trim()) {
+      ops.push({
+        type: 'rect',
+        page: 8,
+        x: col.x + 2,
+        y: iTable.yearHeaderTop,
+        w: col.w - 4,
+        h: iTable.yearHeaderH,
+        fill: '#ffffff',
+      });
+      pushText(
+        ops,
+        8,
+        { x: col.x, top: iTable.yearHeaderTop, w: col.w, h: iTable.yearHeaderH },
+        yr.yearLabel,
+        { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE, fieldId: `fy${idx + 1}.yearLabel` }
+      );
+    }
     Object.entries(iTable.rows).forEach(([fieldKey, rowGeom]) => {
+      const val = String(yr[fieldKey] ?? '').trim();
+      if (!val) return;
+      if (ROWS_WITH_TEMPLATE_DASH.has(fieldKey)) {
+        ops.push({
+          type: 'rect',
+          page: 8,
+          x: col.x + 2,
+          y: rowGeom.top + 1,
+          w: col.w - 4,
+          h: rowGeom.h - 2,
+          fill: '#ffffff',
+        });
+      }
       pushText(
         ops,
         8,
         { x: col.x, top: rowGeom.top, w: col.w, h: rowGeom.h },
-        yr[fieldKey],
-        { align: 'center', maxSize: 9.5 }
+        formatIndianCurrency(val),
+        { align: 'center', maxSize: DEFAULT_MAX_FONT_SIZE, fieldId: `fy${idx + 1}.${fieldKey}` }
       );
     });
   });
 
-  pushText(ops, 8, L.page8.date, application.date, { maxSize: 9.5 });
-  pushText(ops, 8, L.page8.place, application.place, { maxSize: 9.5 });
+  pushText(ops, 8, L.page8.date, application.date, { maxSize: DEFAULT_MAX_FONT_SIZE });
+  pushText(ops, 8, L.page8.place, application.place, { maxSize: DEFAULT_MAX_FONT_SIZE });
 
   return ops;
 }

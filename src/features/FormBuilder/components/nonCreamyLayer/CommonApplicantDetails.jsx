@@ -1,5 +1,6 @@
 import { Alert, Input } from 'antd';
 import { Field, GujaratiFontInput } from './FormPrimitives';
+import { numberToGujaratiRupeesWords } from '../../../../utils/gujaratiNumberToWords';
 
 /**
  * Single Source of Truth for all repeated Non-Creamy Layer fields.
@@ -14,13 +15,6 @@ export default function CommonApplicantDetails({
 }) {
   return (
     <div>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 12, borderRadius: 8 }}
-        message="Enter once — auto-fills across all 8 pages (Application, Undertaking, Talati Report, Statement, Panchanamu, and Affidavit)."
-      />
-
       <div className="fbs-grid-2">
         <Field label="અરજદારનું પૂરું નામ / Applicant Full Name" required error={getError('applicant.fullName')}>
           <GujaratiFontInput
@@ -71,11 +65,17 @@ export default function CommonApplicantDetails({
       </Field>
 
       <div className="fbs-grid-2">
-        <Field label="કુટુંબની કુલ વાર્ષિક આવક (₹) / Annual Family Income" required error={getError('income.annualFamilyIncome')}>
+        <Field label="કુટુંબની કુલ વાર્ષિક આવક (₹)" required error={getError('income.annualFamilyIncome')}>
           <Input
             value={income.annualFamilyIncome}
-            onChange={(e) => onUpdate('income', 'annualFamilyIncome', e.target.value)}
-            placeholder="e.g. 4,50,000"
+            onChange={(e) => {
+              const val = e.target.value;
+              onUpdate('income', {
+                annualFamilyIncome: val,
+                annualFamilyIncomeWords: numberToGujaratiRupeesWords(val),
+              });
+            }}
+            placeholder="e.g. 150000"
             status={getError('income.annualFamilyIncome') ? 'error' : undefined}
           />
         </Field>

@@ -26,6 +26,18 @@ export function createEmptySchoolRecord() {
   };
 }
 
+export function getThreeYearLabelsFromFy(financialYear) {
+  const match = String(financialYear || '').trim().match(/^(\d{4})\s*[-/]\s*(\d{2,4})$/);
+  if (!match) return null;
+  const endStartYear = parseInt(match[1], 10);
+  if (Number.isNaN(endStartYear) || endStartYear < 1900) return null;
+  return [-2, -1, 0].map((offset) => {
+    const start = endStartYear + offset;
+    const endShort = String((start + 1) % 100).padStart(2, '0');
+    return `${start}-${endShort}`;
+  });
+}
+
 export function createEmptyYearlyBreakdown(yearLabel = '') {
   return {
     yearLabel,
@@ -48,7 +60,7 @@ export function createNonCreamyLayerData() {
       fatherName: '',
       motherName: '',
       address: '',
-      religion: '',
+      religion: 'હિન્દૂ',
       caste: '',
       subCaste: '',
       occupation: '',
@@ -57,7 +69,7 @@ export function createNonCreamyLayerData() {
       financialYear: '2025-26',
       taluka: '',
       district: '',
-      place: '',
+      place: 'સુરત',
       date: '',
     },
     income: {
@@ -80,6 +92,7 @@ export function createNonCreamyLayerData() {
 
     // 3. Pages 1–2: Employment & Professional Status
     employment: {
+      activeCategories: [],
       constitutionalPost: '',
       constitutionalPostDate: '',
       govtDob: '',
@@ -150,7 +163,7 @@ export function createNonCreamyLayerData() {
       talatiOfficePlace: '',
       statementAge: '',
       nativePlace: '',
-      courseOrPurpose: '',
+      courseOrPurpose: 'ઉચ્ચ',
       statementPropertyPlace: '',
       statementPropertyDetails: '',
       statementOtherAssetStatus: '',
@@ -177,16 +190,35 @@ export function createNonCreamyLayerData() {
 
     // 8. Pages 7–8: Affidavit & 3-Year Income Breakdown
     affidavit: {
+      declarantRole: 'father', // 'father' | 'mother'
       age: '',
       clause5Post: '',
       wealthAssetValue: '',
-      yearlyBreakdown: [
-        createEmptyYearlyBreakdown('2022-23'),
-        createEmptyYearlyBreakdown('2023-24'),
-        createEmptyYearlyBreakdown('2024-25'),
-      ],
+      yearlyBreakdown: (getThreeYearLabelsFromFy('2025-26') || ['2023-24', '2024-25', '2025-26']).map(
+        (label) => createEmptyYearlyBreakdown(label)
+      ),
     },
   };
+}
+
+/**
+ * Computes numeric sum of the 6 income categories for a financial year row.
+ */
+export function computeYearTotalIncome(yearRow = {}) {
+  const keys = ['salary', 'business', 'profession', 'agriculture', 'wealthIncome', 'otherIncome'];
+  let hasAny = false;
+  let sum = 0;
+  for (const k of keys) {
+    const raw = String(yearRow[k] || '').replace(/,/g, '').trim();
+    if (raw !== '') {
+      const num = Number(raw);
+      if (!Number.isNaN(num)) {
+        hasAny = true;
+        sum += num;
+      }
+    }
+  }
+  return hasAny ? sum.toLocaleString('en-IN') : '';
 }
 
 const isBlank = (v) => !String(v || '').trim();

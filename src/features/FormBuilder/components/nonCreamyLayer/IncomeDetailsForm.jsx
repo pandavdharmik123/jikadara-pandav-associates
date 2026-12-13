@@ -3,12 +3,12 @@ import { Field, GujaratiFontInput } from './FormPrimitives';
 
 const INCOME_ROW_LABELS = [
   { key: 'salary', label: '૧. પગારની આવક (Salary)' },
-  { key: 'business', label: '૨. વેપાર / ધંધાની આવક (Business)' },
-  { key: 'profession', label: '૩. વ્યવસાયની આવક (Profession)' },
-  { key: 'agriculture', label: '૪. ખેતીની આવક (Agriculture)' },
-  { key: 'wealthIncome', label: '૫. સંપત્તિ આવક (Wealth Tax Act)' },
-  { key: 'otherIncome', label: '૬. અન્ય સાધનોની આવક (Other)' },
-  { key: 'totalIncome', label: '૭. કુલ આવક (Total Income)' },
+  // { key: 'business', label: '૨. વેપાર / ધંધાની આવક (Business)' },
+  // { key: 'profession', label: '૩. વ્યવસાયની આવક (Profession)' },
+  // { key: 'agriculture', label: '૪. ખેતીની આવક (Agriculture)' },
+  // { key: 'wealthIncome', label: '૫. સંપત્તિ આવક (Wealth Tax Act)' },
+  // { key: 'otherIncome', label: '૬. અન્ય સાધનોની આવક (Other)' },
+  // { key: 'totalIncome', label: '૭. કુલ આવક (Total Income)' },
   { key: 'eligibleIncome', label: '૮. પ્રમાણપત્ર મેળવવા પાત્ર આવક' },
 ];
 
@@ -22,6 +22,7 @@ export default function IncomeDetailsForm({
 
   return (
     <div>
+      {/*
       <div className="fbs-grid-2">
         <Field label="(G)(૨) કરદાતા છે? / Tax Payer?" optional>
           <Select
@@ -67,16 +68,11 @@ export default function IncomeDetailsForm({
           placeholder="e.g. NIL or 0"
         />
       </Field>
+      */}
 
-      <div style={{ fontWeight: 600, fontSize: 12.5, margin: '12px 0 6px', color: '#334155' }}>
+      <div style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>
         પૃષ્ઠ-૮: છેલ્લા ત્રણ નાણાંકિય વર્ષની કુલ આવક (3-Year Income Breakdown)
       </div>
-      <Alert
-        type="warning"
-        showIcon
-        style={{ marginBottom: 10, borderRadius: 8 }}
-        message="Each financial year column is independently editable."
-      />
 
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -100,7 +96,7 @@ export default function IncomeDetailsForm({
           <tbody>
             {INCOME_ROW_LABELS.map((row) => (
               <tr key={row.key}>
-                <td style={{ padding: '5px 8px', border: '1px solid #e2e8f0', fontWeight: row.key === 'totalIncome' ? 600 : 400 }}>
+                <td style={{ padding: '5px 8px', border: '1px solid #e2e8f0', fontWeight: row.key === 'eligibleIncome' ? 600 : 400 }}>
                   {row.label}
                 </td>
                 {[0, 1, 2].map((idx) => (
