@@ -127,6 +127,20 @@ export const TOOL_GROUPS = [
         description: 'Property tax name transfer form',
         icon: FileText,
       },
+      {
+        key: '/app/tools/form-builder/non-creamy-layer',
+        permissionKey: '/app/tools/form-builder',
+        label: 'Non-Creamy Layer Certificate',
+        description: 'OBC / SEBC Non-Creamy Layer 8-page form',
+        icon: FileText,
+      },
+      {
+        key: '/app/tools/form-builder/income-certificate',
+        permissionKey: '/app/tools/form-builder',
+        label: 'Income Certificate (આવકનો દાખલો)',
+        description: 'Appendix 1 & 2 Income Certificate form',
+        icon: FileText,
+      },
     ],
   },
 ];

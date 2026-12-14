@@ -1,0 +1,112 @@
+/**
+ * Gujarat Government Income Certificate (પરિશિષ્ટ-૧ & પરિશિષ્ટ-૨) coordinate layout.
+ * All coordinates are in PDF points (595.32 x 841.92 A4) measured from top-left
+ * of each page using PyMuPDF text & table-grid extraction.
+ */
+export const INCOME_CERTIFICATE_PAGE = { width: 595.32, height: 841.92 };
+export const INCOME_CERTIFICATE_FORM_PAGES = 3;
+export const INCOME_CERTIFICATE_TEMPLATE_URL = '/forms/income-certificate-2026.pdf?v=1';
+
+export const INCOME_CERTIFICATE_LAYOUT = {
+  page1: {
+    applicationNumber: { x: 408, top: 121, w: 156, h: 15, align: 'left' },
+    applicationDate: { x: 412, top: 147, w: 152, h: 15, align: 'left' },
+    urbanMamlatdar: { x: 190, top: 199.5, w: 374, h: 15, align: 'left' },
+    ruralTdo: { x: 250, top: 226, w: 314, h: 15, align: 'left' },
+    applicantName: { x: 280, top: 281, w: 284, h: 15, align: 'left' },
+    guardianName: { x: 330, top: 307.5, w: 234, h: 15, align: 'left' },
+    guardianAadhaar: { x: 430, top: 333.5, w: 134, h: 15, align: 'left' },
+    fullAddress: { x: 192, top: 360, w: 372, h: 15, align: 'left' },
+    permanentAddress: { x: 250, top: 386, w: 314, h: 15, align: 'left' },
+    permanentAddressLine2: { x: 43, top: 412.5, w: 518, h: 15, align: 'left' },
+    currentAddress: { x: 156, top: 438, w: 408, h: 15, align: 'left' },
+    currentAddressLine2: { x: 43, top: 465, w: 518, h: 15, align: 'left' },
+    mobile: { x: 209, top: 541.5, w: 355, h: 15, align: 'left' },
+    email: { x: 170, top: 570, w: 394, h: 15, align: 'left' },
+    purpose: { x: 253, top: 599, w: 311, h: 15, align: 'left' },
+    occupation: { x: 302, top: 656.5, w: 262, h: 15, align: 'left' },
+    agriLandDetails: { x: 404, top: 685, w: 160, h: 44, align: 'left', multiline: true },
+    jobPanNumber: { x: 348, top: 743, w: 216, h: 15, align: 'left' },
+  },
+  page2: {
+    familyTable: {
+      startTop: 149.4,
+      rowStep: 21.1,
+      maxRows: 7,
+      h: 20.5,
+      srNo: { x: 42.8, w: 27.3 },
+      name: { x: 75.5, w: 155 },
+      relationship: { x: 234.0, w: 56.8 },
+      age: { x: 291.0, w: 42.3 },
+      incomeSource: { x: 333.5, w: 141.5 },
+      annualIncome: { x: 475.2, w: 84.7 },
+    },
+    totalMembers: { x: 210, top: 317.5, w: 350, h: 15, align: 'left' },
+    earningMembers: { x: 230, top: 344.5, w: 330, h: 15, align: 'left' },
+    totalFamilyIncome: { x: 225, top: 371.5, w: 335, h: 15, align: 'left' },
+    applicantOwnIncome: { x: 262, top: 398.5, w: 298, h: 15, align: 'left' },
+    parentsIncome: { x: 285, top: 425.5, w: 275, h: 15, align: 'left' },
+    otherMembersIncome: { x: 275, top: 452, w: 285, h: 15, align: 'left' },
+    electricityConsumerNo: { x: 218, top: 479, w: 342, h: 15, align: 'left' },
+    electricityConsumerNameAddress: { x: 388, top: 506, w: 172, h: 15, align: 'left' },
+    electricityConsumerNameAddressLine2: { x: 79, top: 531, w: 480, h: 15, align: 'left' },
+    electricityLatestAmount: { x: 355, top: 556.5, w: 205, h: 15, align: 'left' },
+  },
+  page3: {
+    declApplicantName: { x: 124, top: 135, w: 284, h: 15, align: 'left' },
+    declAge: { x: 432, top: 135, w: 32, h: 15, align: 'center' },
+    declOccupation: { x: 524, top: 135, w: 42, h: 15, align: 'left' },
+    declAddress: { x: 74, top: 167.5, w: 485, h: 15, align: 'left' },
+    declTotalMembers: { x: 348, top: 188, w: 28, h: 15, align: 'center' },
+    declEarningMembers: { x: 78, top: 208.5, w: 24, h: 15, align: 'center' },
+    declPrevFy: { x: 332, top: 208.5, w: 102, h: 15, align: 'center' },
+    declTotalIncome: { x: 184, top: 235.5, w: 68, h: 15, align: 'center' },
+    declTotalIncomeWords: { x: 345, top: 235.5, w: 150, h: 15, align: 'left' },
+    declFooterName: { x: 253, top: 649, w: 200, h: 15, align: 'left' },
+    declFooterAppNo: { x: 98, top: 669, w: 220, h: 15, align: 'left' },
+    declFooterAppDate: { x: 104, top: 689.5, w: 220, h: 15, align: 'left' },
+  },
+};
+
+export const INCOME_CERTIFICATE_FIELD_META = [
+  // Page 1
+  { id: 'page1.applicationNumber', page: 1, label: 'Application Number', formPath: 'application.applicationNumber' },
+  { id: 'page1.applicationDate', page: 1, label: 'Application Date', formPath: 'application.applicationDate' },
+  { id: 'page1.urbanMamlatdar', page: 1, label: 'Urban Area (Mamlatdar)', formPath: 'application.officeName' },
+  { id: 'page1.ruralTdo', page: 1, label: 'Rural Area (TDO)', formPath: 'application.officeName' },
+  { id: 'page1.applicantName', page: 1, label: '1. Applicant Name', formPath: 'applicant.fullName' },
+  { id: 'page1.guardianName', page: 1, label: '2. Guardian Name', formPath: 'applicant.guardianName' },
+  { id: 'page1.guardianAadhaar', page: 1, label: '2(a). Guardian Aadhaar', formPath: 'applicant.guardianAadhaar' },
+  { id: 'page1.fullAddress', page: 1, label: '3. Full Address', formPath: 'applicant.fullAddress' },
+  { id: 'page1.permanentAddress', page: 1, label: '3(a). Permanent Address', formPath: 'applicant.permanentAddress' },
+  { id: 'page1.currentAddress', page: 1, label: '3(b). Current Address', formPath: 'applicant.currentAddress' },
+  { id: 'page1.mobile', page: 1, label: '4. Mobile Number', formPath: 'applicant.mobile' },
+  { id: 'page1.email', page: 1, label: '5. Email Address', formPath: 'applicant.email' },
+  { id: 'page1.purpose', page: 1, label: '6. Purpose', formPath: 'purpose.type' },
+  { id: 'page1.occupation', page: 1, label: '7. Occupation', formPath: 'occupation.type' },
+  { id: 'page1.agriLandDetails', page: 1, label: '7(a). Agriculture Land', formPath: 'occupation.agriculturalLands' },
+  { id: 'page1.jobPanNumber', page: 1, label: '7(b). PAN Number', formPath: 'occupation.jobPanNumber' },
+  // Page 2
+  { id: 'page2.totalMembers', page: 2, label: '9. Total Family Members', formPath: 'summary.totalMembers' },
+  { id: 'page2.earningMembers', page: 2, label: '9(a). Earning Members', formPath: 'summary.earningMembers' },
+  { id: 'page2.totalFamilyIncome', page: 2, label: '10. Total Annual Income', formPath: 'summary.totalIncome' },
+  { id: 'page2.applicantOwnIncome', page: 2, label: '10(a). Applicant Income', formPath: 'summary.applicantIncome' },
+  { id: 'page2.parentsIncome', page: 2, label: '10(b). Parents Income', formPath: 'summary.parentsIncome' },
+  { id: 'page2.otherMembersIncome', page: 2, label: '10(c). Other Members Income', formPath: 'summary.otherMembersIncome' },
+  { id: 'page2.electricityConsumerNo', page: 2, label: '11. Consumer Number', formPath: 'electricity.consumerNo' },
+  { id: 'page2.electricityConsumerNameAddress', page: 2, label: '11(a). Consumer Name/Addr', formPath: 'electricity.consumerName' },
+  { id: 'page2.electricityLatestAmount', page: 2, label: '11(b). Latest Bill Amount', formPath: 'electricity.latestAmount' },
+  // Page 3
+  { id: 'page3.declApplicantName', page: 3, label: 'Decl: Applicant Name', formPath: 'applicant.fullName' },
+  { id: 'page3.declAge', page: 3, label: 'Decl: Age', formPath: 'applicant.age' },
+  { id: 'page3.declOccupation', page: 3, label: 'Decl: Occupation', formPath: 'occupation.type' },
+  { id: 'page3.declAddress', page: 3, label: 'Decl: Address', formPath: 'applicant.fullAddress' },
+  { id: 'page3.declTotalMembers', page: 3, label: 'Decl: Total Members', formPath: 'summary.totalMembers' },
+  { id: 'page3.declEarningMembers', page: 3, label: 'Decl: Earning Members', formPath: 'summary.earningMembers' },
+  { id: 'page3.declPrevFy', page: 3, label: 'Decl: Previous FY', formPath: 'application.financialYear' },
+  { id: 'page3.declTotalIncome', page: 3, label: 'Decl: Total Income', formPath: 'summary.totalIncome' },
+  { id: 'page3.declTotalIncomeWords', page: 3, label: 'Decl: Income Words', formPath: 'declaration.totalIncomeWords' },
+  { id: 'page3.declFooterName', page: 3, label: 'Decl Footer: Name', formPath: 'applicant.fullName' },
+  { id: 'page3.declFooterAppNo', page: 3, label: 'Decl Footer: App No', formPath: 'application.applicationNumber' },
+  { id: 'page3.declFooterAppDate', page: 3, label: 'Decl Footer: App Date', formPath: 'application.applicationDate' },
+];

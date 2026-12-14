@@ -533,14 +533,14 @@
   font-weight: 500;
 }
 
-/* Property Tax – Name Transfer: compact mobile-first field text. */
+/* Property Tax – Name Transfer: clean, balanced field text. */
 .fbs-builder.property-tax-builder {
   .fbs-field {
     gap: 4px;
   }
 
   .fbs-field-label {
-    font-size: 12.5px;
+    font-size: 12px;
   }
 
   .fbs-hint {
@@ -556,7 +556,7 @@
   .ant-input,
   textarea,
   .font-ghanshyam {
-    font-size: 15px !important;
+    font-size: 13.5px !important;
   }
 }
 
@@ -1569,6 +1569,57 @@ textarea.fbs-uppercase::placeholder {
   border-radius: 18px;
   background: #eef2ff;
   color: #4f46e5;
+}
+
+@media (max-width: 768px) {
+  .fbs-grid-2,
+  .fbs-grid-3,
+  .fbs-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .fbs-toolbar {
+    height: auto;
+    min-height: 48px;
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    .fbs-toolbar-left {
+      width: 100%;
+      gap: 6px;
+    }
+
+    .fbs-toolbar-titles {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .fbs-toolbar-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fbs-toolbar-actions {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 6px;
+      overflow-x: auto;
+
+      .ant-btn:not(.ant-btn-primary) {
+        width: 32px;
+        min-width: 32px;
+        padding-inline: 0;
+        justify-content: center;
+
+        > span:not(.ant-btn-icon) {
+          display: none;
+        }
+      }
+    }
+  }
 }
 
 @media (max-width: 520px) {

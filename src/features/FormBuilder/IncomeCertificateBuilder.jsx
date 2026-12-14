@@ -167,15 +167,6 @@ export default function IncomeCertificateBuilder({
             <div className="fbs-toolbar-titles">
               <span className="fbs-toolbar-title">Income Certificate</span>
             </div>
-            <button
-              type="button"
-              className={`fbs-status-chip${issues > 0 ? ' has-issues' : ' is-ready'}`}
-              onClick={() => setShowAllErrors(true)}
-              title={issues > 0 ? 'Show all pending fields' : 'All required details are filled'}
-            >
-              {issues > 0 ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
-              {issues > 0 ? `${issues} pending` : 'Ready'}
-            </button>
           </div>
 
           <Space size={6} className="fbs-toolbar-actions">

@@ -1,19 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
-import { Button, Drawer, Modal, Popconfirm, Spin, Tooltip, message } from 'antd';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Button, Card, Drawer, Input, Modal, Popconfirm, Skeleton, Space, Table, Tag, Tooltip, Typography, message } from 'antd';
 import {
+  ArrowLeft,
   Clock,
+  Edit3,
   FilePlus2,
   FileText,
   Files,
   FolderOpen,
+  Plus,
   RefreshCw,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
+import TransliterateInput from '../../components/TransliterateInput';
 import PanCardBuilder from './PanCardBuilder';
 import CorrectionPanBuilder from './CorrectionPanBuilder';
 import MarriageBuilder from './MarriageBuilder';
 import PropertyTaxBuilder from './PropertyTaxBuilder';
+import NonCreamyLayerBuilder from './NonCreamyLayerBuilder';
+import IncomeCertificateBuilder from './IncomeCertificateBuilder';
 import { PAN_FORM_PAGES } from './constants/panLayout';
 import { createPanData } from './constants/panData';
 import { CORRECTION_FORM_PAGES } from './constants/correctionPanLayout';
@@ -21,9 +29,15 @@ import { createCorrectionPanData } from './constants/correctionPanData';
 import { createMarriageData, MARRIAGE_FORM_PAGES } from './constants/marriageData';
 import { PROPERTY_TAX_FORM_PAGES } from './constants/propertyTaxLayout';
 import { createPropertyTaxData } from './constants/propertyTaxData';
+import { NON_CREAMY_LAYER_FORM_PAGES } from './constants/nonCreamyLayerLayout';
+import { createNonCreamyLayerData } from './constants/nonCreamyLayerData';
+import { INCOME_CERTIFICATE_FORM_PAGES } from './constants/incomeCertificateLayout';
+import { createIncomeCertificateData } from './constants/incomeCertificateData';
 import {
   CORRECTION_DRAFT_KEY,
+  INCOME_CERTIFICATE_DRAFT_KEY,
   MARRIAGE_DRAFT_KEY,
+  NON_CREAMY_LAYER_DRAFT_KEY,
   PAN_DRAFT_KEY,
   PROPERTY_TAX_DRAFT_KEY,
   clearPanDraft,
@@ -36,6 +50,7 @@ import {
   deriveFormTitle,
   toPersistedFormData,
 } from './utils/formDataPayload';
+import { ensureUnicode } from '../PedhinamuBuilder/utils/unicodeUtils';
 import {
   createFormBuilderRecord,
   deleteFormBuilderRecord,
@@ -49,6 +64,8 @@ const PAN_TAB_KEY = 'pan-new-application';
 const CORRECTION_TAB_KEY = 'pan-correction';
 const MARRIAGE_TAB_KEY = 'marriage-registration';
 const PROPERTY_TAX_TAB_KEY = 'property-tax-name-transfer';
+const NON_CREAMY_LAYER_TAB_KEY = 'non-creamy-layer';
+const INCOME_CERTIFICATE_TAB_KEY = 'income-certificate';
 const DEFAULT_FORM_KEY = PAN_TAB_KEY;
 
 const SAVED_FORM_STATUS_LABELS = {
@@ -136,17 +153,50 @@ const FORM_TABS = [
       />
     ),
   },
+  {
+    key: NON_CREAMY_LAYER_TAB_KEY,
+    label: 'Non-Creamy Layer Certificate',
+    badge: 'OBC / SEBC',
+    draftKey: NON_CREAMY_LAYER_DRAFT_KEY,
+    createData: createNonCreamyLayerData,
+    previewPages: NON_CREAMY_LAYER_FORM_PAGES,
+    render: ({ data, onChange, previewPages, ...controls }) => (
+      <NonCreamyLayerBuilder
+        data={data}
+        onChange={onChange}
+        previewPages={previewPages}
+        {...controls}
+      />
+    ),
+  },
+  {
+    key: INCOME_CERTIFICATE_TAB_KEY,
+    label: 'Income Certificate (આવકનો દાખલો)',
+    badge: 'Appendix 1 & 2',
+    draftKey: INCOME_CERTIFICATE_DRAFT_KEY,
+    createData: createIncomeCertificateData,
+    previewPages: INCOME_CERTIFICATE_FORM_PAGES,
+    render: ({ data, onChange, previewPages, ...controls }) => (
+      <IncomeCertificateBuilder
+        data={data}
+        onChange={onChange}
+        previewPages={previewPages}
+        initialCoordEditor={typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('coords') === '1'}
+        {...controls}
+      />
+    ),
+  },
 ];
 
 const confirmDiscardChanges = () =>
   new Promise((resolve) => {
     Modal.confirm({
-      title: 'Discard unsaved changes?',
+      title: 'Unsaved Changes',
       content:
-        'The current editor has changes that have not been saved to your account.',
-      okText: 'Discard changes',
+        'If you go back, any unsaved changes will be lost. Do you really want to go back?',
+      okText: 'Yes, Go Back',
       okButtonProps: { danger: true },
-      cancelText: 'Keep editing',
+      cancelText: 'Cancel',
       onOk: () => resolve(true),
       onCancel: () => resolve(false),
     });
@@ -167,6 +217,7 @@ const confirmOverwrite = () =>
   });
 
 export default function FormBuilderPage() {
+  const navigate = useNavigate();
   const { formKey } = useParams();
   const activeTab = FORM_TABS.find((tab) => tab.key === formKey);
 
@@ -206,25 +257,12 @@ export default function FormBuilderPage() {
   );
 
   const [saving, setSaving] = useState(false);
+  const [viewMode, setViewMode] = useState('list');
+  const [listSearch, setListSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFormKey, setDrawerFormKey] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [savedRecords, setSavedRecords] = useState([]);
-
-  const notified = useRef(false);
-
-  useEffect(() => {
-    if (notified.current) return;
-    const saved = Object.values(restoredDrafts).filter((draft) => draft?.savedAt);
-    if (saved.length === 0) return;
-    notified.current = true;
-    const latest = saved
-      .map((draft) => new Date(draft.savedAt))
-      .sort((a, b) => b - a)[0];
-    message.info(
-      `Restored ${saved.length === 1 ? 'the draft' : 'the drafts'} saved on this device on ${latest.toLocaleString()}.`
-    );
-  }, [restoredDrafts]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -382,11 +420,32 @@ export default function FormBuilderPage() {
     loadSavedRecords();
   };
 
-  const openSavedRecord = async (id) => {
+  useEffect(() => {
+    if (!activeTab) return;
+    setViewMode('list');
+    setListSearch('');
+    loadSavedRecords();
+  }, [activeTab?.key]);
+
+  const handleAddNew = () => {
+    resetActiveForm();
+    setViewMode('builder');
+  };
+
+  const handleBackToList = async () => {
+    if (records[activeTab?.key]?.dirty) {
+      const discard = await confirmDiscardChanges();
+      if (!discard) return;
+    }
+    setViewMode('list');
+    loadSavedRecords();
+  };
+
+  const openSavedRecord = async (id, skipConfirm = false) => {
     if (!activeTab) return;
     const key = activeTab.key;
 
-    if (records[key]?.dirty) {
+    if (!skipConfirm && records[key]?.dirty) {
       const discard = await confirmDiscardChanges();
       if (!discard) return;
     }
@@ -426,6 +485,7 @@ export default function FormBuilderPage() {
         revision: record.revision,
       });
       setDrawerOpen(false);
+      setViewMode('builder');
       message.success(`Opened “${record.title || 'saved form'}”.`);
     } catch (error) {
       message.error(
@@ -474,6 +534,228 @@ export default function FormBuilderPage() {
 
   const currentRecord = records[activeTab.key];
 
+  if (viewMode === 'list') {
+    const isGujaratiForm =
+      activeTab.key === MARRIAGE_TAB_KEY || activeTab.key === PROPERTY_TAX_TAB_KEY;
+    const displayText = (val) => (isGujaratiForm && val ? ensureUnicode(val) : val);
+    const unicodeCellStyle = isGujaratiForm
+      ? { fontFamily: "'Anek Gujarati', 'Noto Sans Gujarati', system-ui, sans-serif" }
+      : undefined;
+
+    const filteredRecords = savedRecords.filter((item) => {
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase();
+      return (
+        (displayText(item.title) || '').toLowerCase().includes(q) ||
+        (displayText(item.clientName) || '').toLowerCase().includes(q) ||
+        (item.zone || '').toLowerCase().includes(q)
+      );
+    });
+
+    const columns = [
+      {
+        title: 'Document Title',
+        dataIndex: 'title',
+        key: 'title',
+        render: (text, record) => (
+          <Button
+            type="link"
+            style={{ padding: 0, fontWeight: 600, height: 'auto', textAlign: 'left', ...unicodeCellStyle }}
+            onClick={() => openSavedRecord(record.id, true)}
+          >
+            {displayText(text) || 'Untitled Form'}
+          </Button>
+        ),
+      },
+      {
+        title: 'Applicant / Client',
+        dataIndex: 'clientName',
+        key: 'clientName',
+        render: (val) => (
+          <span style={unicodeCellStyle}>{displayText(val) || '-'}</span>
+        ),
+      },
+      ...(activeTab.key === MARRIAGE_TAB_KEY
+        ? [
+          {
+            title: 'Zone',
+            dataIndex: 'zone',
+            key: 'zone',
+            width: 160,
+            render: (val) => val || '-',
+          },
+        ]
+        : []),
+      {
+        title: 'Status',
+        dataIndex: 'status',
+        key: 'status',
+        width: 140,
+        render: (val) => (
+          <Tag color={val === 'COMPLETED' ? 'green' : 'default'}>
+            {val || 'SAVED'}
+          </Tag>
+        ),
+      },
+      {
+        title: 'Last Updated',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 160,
+        render: (val) => (val ? new Date(val).toLocaleDateString('en-IN') : '-'),
+      },
+      {
+        title: 'Actions',
+        key: 'actions',
+        width: 120,
+        align: 'right',
+        render: (_, record) => (
+          <Space size={4}>
+            <Tooltip title="Edit">
+              <Button
+                type="text"
+                size="small"
+                icon={<Edit3 size={15} />}
+                onClick={() => openSavedRecord(record.id, true)}
+              />
+            </Tooltip>
+            <Popconfirm
+              title="Delete saved form?"
+              description="This cannot be undone."
+              okText="Delete"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => deleteSavedRecord(record.id)}
+            >
+              <Tooltip title="Delete">
+                <Button type="text" size="small" danger icon={<Trash2 size={15} />} />
+              </Tooltip>
+            </Popconfirm>
+          </Space>
+        ),
+      },
+    ];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="tool-back-button"
+              onClick={() => navigate('/app/tools')}
+              aria-label="Back to Tools"
+            >
+              <ArrowLeft size={19} />
+            </button>
+            <Typography.Title level={4} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
+              {activeTab.label}
+            </Typography.Title>
+            <Tag color="blue" style={{ borderRadius: 999, fontWeight: 600, fontSize: 12, padding: '2px 10px', margin: 0 }}>
+              ({savedRecords.length})
+            </Tag>
+          </div>
+          <Button type="primary" icon={<Plus size={16} />} onClick={handleAddNew}>
+            Add New {activeTab.label}
+          </Button>
+        </div>
+
+        <Card
+          styles={{ body: { padding: 0 } }}
+          style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}
+        >
+          <div
+            style={{
+              padding: '10px 12px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+              borderBottom: '1px solid #f1f5f9',
+              background: '#fff',
+            }}
+          >
+            {isGujaratiForm ? (
+              <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 0 }}>
+                <TransliterateInput
+                  placeholder={`Search ${activeTab.label} (English / Gujarati)...`}
+                  value={listSearch}
+                  onChange={(val) => setListSearch(val)}
+                  style={{
+                    height: 32,
+                    fontSize: 14,
+                    borderRadius: 6,
+                    padding: listSearch ? '4px 28px 4px 12px' : '4px 12px',
+                  }}
+                />
+                {listSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setListSearch('')}
+                    style={{
+                      position: 'absolute',
+                      right: 8,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      zIndex: 2,
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <Input
+                placeholder={`Search ${activeTab.label} records...`}
+                prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                allowClear
+                style={{ flex: '1 1 200px', minWidth: 0, padding: '4px 12px' }}
+              />
+            )}
+            <Button
+              icon={<RefreshCw size={14} />}
+              onClick={loadSavedRecords}
+              loading={drawerLoading}
+            >
+              Refresh
+            </Button>
+          </div>
+
+          <Table
+            className="modern-dashboard-table form-builder-list-table"
+            columns={columns}
+            dataSource={filteredRecords}
+            rowKey="id"
+            loading={drawerLoading}
+            scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
+            pagination={{ pageSize: 10, showSizeChanger: false }}
+            locale={{
+              emptyText: `No saved ${activeTab.label} forms yet. Click "Add New ${activeTab.label}" to create one.`,
+            }}
+          />
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="form-builder-page">
       <div className="fbs-tab-content">
@@ -485,6 +767,7 @@ export default function FormBuilderPage() {
             onSave: saveActiveForm,
             saving,
             onOpenSavedForms: openSavedForms,
+            onBack: handleBackToList,
             onReset: resetActiveForm,
             dirty: Boolean(currentRecord?.dirty),
           })}
@@ -561,7 +844,7 @@ export default function FormBuilderPage() {
 
         </div>
 
-        <Spin spinning={drawerLoading}>
+        <Skeleton loading={drawerLoading} active title={false} paragraph={{ rows: 7 }}>
           {savedRecords.length === 0 ? (
             <div className="fb-saved-empty">
               <span className="fb-saved-empty-icon">
@@ -638,7 +921,7 @@ export default function FormBuilderPage() {
               ))}
             </div>
           )}
-        </Spin>
+        </Skeleton>
       </Drawer>
     </div>
   );

@@ -1,4 +1,4 @@
-import { Button, Tooltip } from 'antd';
+import { Button } from 'antd';
 import { Cloud, FolderOpen } from 'lucide-react';
 
 /**
@@ -9,6 +9,7 @@ export default function FormBuilderSaveControls({
   onSave,
   saving = false,
   onOpenSavedForms,
+  onBack,
   dirty = false,
 }) {
   return (
@@ -16,9 +17,11 @@ export default function FormBuilderSaveControls({
       <Button icon={<Cloud size={14} />} loading={saving} onClick={onSave}>
         Save
       </Button>
-      <Button icon={<FolderOpen size={14} />} onClick={onOpenSavedForms}>
-        Saved forms
-      </Button>
+      {!onBack && onOpenSavedForms && (
+        <Button icon={<FolderOpen size={14} />} onClick={onOpenSavedForms}>
+          Saved forms
+        </Button>
+      )}
     </div>
   );
 }

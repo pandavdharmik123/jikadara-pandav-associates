@@ -1,3 +1,5 @@
+import { ensureUnicode } from '../../PedhinamuBuilder/utils/unicodeUtils';
+
 /**
  * Helpers for the Form Builder database payload.
  *
@@ -11,6 +13,8 @@ export const FORM_KEY_BY_TAB = {
   'pan-correction': 'PAN_CORRECTION',
   'marriage-registration': 'MARRIAGE_REGISTRATION',
   'property-tax-name-transfer': 'PROPERTY_TAX_NAME_TRANSFER',
+  'non-creamy-layer': 'NON_CREAMY_LAYER',
+  'income-certificate': 'INCOME_CERTIFICATE',
 };
 
 const ATTACHMENT_KEYS_BY_FORM = {
@@ -74,17 +78,29 @@ export function deriveFormTitle(tabKey, data) {
   }
 
   if (tabKey === 'marriage-registration') {
-    const groom = text(data.groom?.name);
-    const bride = text(data.bride?.name);
+    const groom = ensureUnicode(text(data.groom?.name));
+    const bride = ensureUnicode(text(data.bride?.name));
     return [groom, bride].filter(Boolean).join(' & ') || 'Marriage Registration';
   }
 
   if (tabKey === 'property-tax-name-transfer') {
     return (
-      text(data.transferee?.name) ||
-      text(data.owner?.name) ||
+      ensureUnicode(text(data.transferee?.name)) ||
+      ensureUnicode(text(data.owner?.name)) ||
       'Property Tax – Name Transfer'
     );
+  }
+
+  if (tabKey === 'non-creamy-layer') {
+    const name = ensureUnicode(text(data.applicant?.fullName));
+    const fy = text(data.application?.financialYear);
+    return name ? (fy ? `${name} (${fy})` : name) : 'Non-Creamy Layer Certificate';
+  }
+
+  if (tabKey === 'income-certificate') {
+    const name = ensureUnicode(text(data.applicant?.fullName));
+    const appNo = text(data.application?.applicationNumber);
+    return name ? (appNo ? `${name} (${appNo})` : name) : 'Income Certificate (આવકનો દાખલો)';
   }
 
   return 'Form Builder';

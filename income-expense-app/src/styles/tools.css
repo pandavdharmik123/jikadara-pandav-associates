@@ -200,7 +200,7 @@
 
 .tool-page-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -851,6 +851,7 @@
 /* ------------------------------- Printing -------------------------------- */
 
 @media print {
+
   .app-header,
   .bottom-nav,
   .tool-page-head {
