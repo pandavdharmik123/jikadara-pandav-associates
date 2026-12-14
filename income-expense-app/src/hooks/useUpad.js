@@ -40,6 +40,7 @@ export const useCreateUpad = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['upads'] });
+      queryClient.invalidateQueries({ queryKey: ['upadUsers'] });
     },
   });
 };
@@ -56,6 +57,7 @@ export const useUpdateUpad = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['upads'] });
+      queryClient.invalidateQueries({ queryKey: ['upadUsers'] });
     },
   });
 };
@@ -73,6 +75,68 @@ export const useDeleteUpad = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['upads'] });
       queryClient.invalidateQueries({ queryKey: ['recycleBin'] });
+    },
+  });
+};
+
+/**
+ * Fetch page-local Upad users for the logged-in user
+ */
+export const useUpadUsers = () => {
+  return useQuery({
+    queryKey: ['upadUsers'],
+    queryFn: async () => {
+      const { data } = await api.get('/upad/users');
+      return data?.users || [];
+    },
+  });
+};
+
+/**
+ * Create a page-local Upad user
+ */
+export const useCreateUpadUser = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (name) => {
+      const { data } = await api.post('/upad/users', { name });
+      return data.user;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['upadUsers'] });
+    },
+  });
+};
+
+/**
+ * Rename a page-local Upad user
+ */
+export const useUpdateUpadUser = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, name }) => {
+      const { data } = await api.put(`/upad/users/${id}`, { name });
+      return data.user;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['upadUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['upads'] });
+    },
+  });
+};
+
+/**
+ * Remove a page-local Upad user
+ */
+export const useDeleteUpadUser = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id) => {
+      const { data } = await api.delete(`/upad/users/${id}`);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['upadUsers'] });
     },
   });
 };

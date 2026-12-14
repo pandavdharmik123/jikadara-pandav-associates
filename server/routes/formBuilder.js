@@ -147,4 +147,58 @@ router.delete('/records/:id', requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/form-builder/income-certificate/coordinates
+ * Returns saved admin coordinate overrides for the Income Certificate PDF template.
+ */
+router.get('/income-certificate/coordinates', requireAuth, async (req, res) => {
+  try {
+    const prisma = (await import('../lib/prisma.js')).default;
+    const config = await prisma.incomeCertificateCoordinateConfig.findUnique({
+      where: { templateKey: 'INCOME_CERTIFICATE_2026' },
+    });
+    return res.json({
+      coordinates: config?.coordinates || {},
+      updatedAt: config?.updatedAt || null,
+    });
+  } catch (err) {
+    return handleError(res, err, 'Failed to load Income Certificate coordinates');
+  }
+});
+
+/**
+ * PUT /api/form-builder/income-certificate/coordinates
+ * Admin-only endpoint to save coordinate overrides for the Income Certificate PDF template.
+ */
+router.put('/income-certificate/coordinates', requireAuth, async (req, res) => {
+  try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only admins can update PDF coordinate settings' });
+    }
+    const coordinates = req.body?.coordinates;
+    if (!coordinates || typeof coordinates !== 'object' || Array.isArray(coordinates)) {
+      return res.status(400).json({ error: 'Valid coordinates object is required' });
+    }
+    const prisma = (await import('../lib/prisma.js')).default;
+    const saved = await prisma.incomeCertificateCoordinateConfig.upsert({
+      where: { templateKey: 'INCOME_CERTIFICATE_2026' },
+      create: {
+        templateKey: 'INCOME_CERTIFICATE_2026',
+        coordinates,
+        updatedById: req.user.id,
+      },
+      update: {
+        coordinates,
+        updatedById: req.user.id,
+      },
+    });
+    return res.json({
+      coordinates: saved.coordinates,
+      updatedAt: saved.updatedAt,
+    });
+  } catch (err) {
+    return handleError(res, err, 'Failed to save Income Certificate coordinates');
+  }
+});
+
 export default router;

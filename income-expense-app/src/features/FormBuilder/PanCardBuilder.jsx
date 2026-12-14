@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Dropdown, Modal, Space, Tooltip, message } from 'antd';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Download,
   MoreVertical,
@@ -27,6 +28,7 @@ export default function PanCardBuilder({
   onSave,
   saving = false,
   onOpenSavedForms,
+  onBack,
   onReset,
   dirty = false,
 }) {
@@ -151,6 +153,9 @@ export default function PanCardBuilder({
     <div className="fbs-builder">
       <div className="fbs-toolbar">
         <div className="fbs-toolbar-left">
+          {onBack && (
+            <Button icon={<ArrowLeft size={14} />} onClick={onBack} />
+          )}
           <Tooltip title={sidebarCollapsed ? 'Show input panel' : 'Hide input panel'}>
             <button
               type="button"
@@ -180,6 +185,7 @@ export default function PanCardBuilder({
             onSave={onSave}
             saving={saving}
             onOpenSavedForms={onOpenSavedForms}
+            onBack={onBack}
             dirty={dirty}
           />
           <Button

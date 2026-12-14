@@ -349,7 +349,7 @@ export default function App() {
                     element={
                       <ToolPageFrame
                         title={FORM_BUILDER_TOOL.label}
-                        subtitle="PAN, marriage registration and property tax forms"
+                        hideHeader
                       >
                         <Suspense fallback={<ToolLoading />}>
                           <FormBuilderPage />

@@ -14,6 +14,7 @@ export const FORM_KEY_BY_TAB = {
   'marriage-registration': 'MARRIAGE_REGISTRATION',
   'property-tax-name-transfer': 'PROPERTY_TAX_NAME_TRANSFER',
   'non-creamy-layer': 'NON_CREAMY_LAYER',
+  'income-certificate': 'INCOME_CERTIFICATE',
 };
 
 const ATTACHMENT_KEYS_BY_FORM = {
@@ -94,6 +95,12 @@ export function deriveFormTitle(tabKey, data) {
     const name = ensureUnicode(text(data.applicant?.fullName));
     const fy = text(data.application?.financialYear);
     return name ? (fy ? `${name} (${fy})` : name) : 'Non-Creamy Layer Certificate';
+  }
+
+  if (tabKey === 'income-certificate') {
+    const name = ensureUnicode(text(data.applicant?.fullName));
+    const appNo = text(data.application?.applicationNumber);
+    return name ? (appNo ? `${name} (${appNo})` : name) : 'Income Certificate (આવકનો દાખલો)';
   }
 
   return 'Form Builder';

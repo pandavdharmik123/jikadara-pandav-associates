@@ -39,6 +39,7 @@ enum FormBuilderFormKey {
   MARRIAGE_REGISTRATION
   PROPERTY_TAX_NAME_TRANSFER
   NON_CREAMY_LAYER
+  INCOME_CERTIFICATE
 }
 
 enum FormBuilderStatus {
@@ -366,6 +367,15 @@ model UpadUser {
 
   @@unique([ownerUserId, name])
   @@index([ownerUserId, isDeleted])
+}
+
+model IncomeCertificateCoordinateConfig {
+  id          String   @id @default(uuid())
+  templateKey String   @unique @default("INCOME_CERTIFICATE_2026")
+  coordinates Json     @default("{}")
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 // ─── Pedhinamu (Dynamic Family Tree Drafts) ─────────────

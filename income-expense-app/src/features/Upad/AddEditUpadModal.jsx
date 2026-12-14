@@ -1,21 +1,32 @@
-import React, { useEffect } from 'react';
-import { Modal, Form, Input, DatePicker, message, Row, Col } from 'antd';
-import { useCreateUpad, useUpdateUpad } from '../../hooks/useUpad';
+import React, { useEffect, useState } from 'react';
+import { Modal, Form, Input, DatePicker, Select, Button, Divider, Space, message, Row, Col } from 'antd';
+import { Plus } from 'lucide-react';
+import { useCreateUpad, useUpdateUpad, useUpadUsers, useCreateUpadUser } from '../../hooks/useUpad';
 import dayjs from 'dayjs';
 
 export default function AddEditUpadModal({ visible, record, onClose }) {
   const [form] = Form.useForm();
   const isEditing = Boolean(record);
+  const [quickUserName, setQuickUserName] = useState('');
 
+  const { data: upadUsers = [], isLoading: usersLoading } = useUpadUsers();
+  const createUserMutation = useCreateUpadUser();
   const createMutation = useCreateUpad();
   const updateMutation = useUpdateUpad();
 
   useEffect(() => {
     if (visible) {
       form.resetFields();
+      setQuickUserName('');
       if (record) {
+        const matched = upadUsers.find(
+          (u) =>
+            (record.upadUserId && u.id === record.upadUserId) ||
+            u.name.toLowerCase() === String(record.userName || '').trim().toLowerCase()
+        );
         form.setFieldsValue({
           date: record.date ? dayjs(record.date) : dayjs(),
+          upadUserId: matched ? matched.id : undefined,
           userName: record.userName || '',
           description: record.description || '',
           amount: record.amount,
@@ -26,15 +37,31 @@ export default function AddEditUpadModal({ visible, record, onClose }) {
         });
       }
     }
-  }, [visible, record, form]);
+  }, [visible, record, form, upadUsers]);
+
+  const handleQuickAddUser = async (e) => {
+    e?.preventDefault?.();
+    const trimmed = quickUserName.trim();
+    if (!trimmed) return;
+    try {
+      const created = await createUserMutation.mutateAsync(trimmed);
+      setQuickUserName('');
+      form.setFieldsValue({ upadUserId: created.id, userName: created.name });
+      message.success(`Added user "${created.name}"`);
+    } catch (error) {
+      message.error(error.response?.data?.error || 'Failed to add user');
+    }
+  };
 
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
+      const selected = upadUsers.find((u) => u.id === values.upadUserId);
 
       const payload = {
         date: values.date.format('YYYY-MM-DD'),
-        userName: values.userName.trim(),
+        upadUserId: selected ? selected.id : undefined,
+        userName: (selected ? selected.name : values.userName || '').trim(),
         description: values.description.trim(),
         amount: Number(values.amount),
       };
@@ -98,14 +125,50 @@ export default function AddEditUpadModal({ visible, record, onClose }) {
 
           <Col xs={24} sm={12}>
             <Form.Item
-              name="userName"
+              name="upadUserId"
               label={<span style={{ fontWeight: 600 }}>User</span>}
-              rules={[{ required: true, message: 'Please enter user name' }]}
+              rules={[{ required: true, message: 'Please select a user' }]}
             >
-              <Input
-                placeholder="Enter user name (e.g. Dharmik, Rahul, Amit)"
+              <Select
                 size="large"
+                showSearch
+                loading={usersLoading}
+                placeholder="Select Upad user"
+                optionFilterProp="label"
+                options={upadUsers.map((u) => ({ value: u.id, label: u.name }))}
+                onChange={(val) => {
+                  const found = upadUsers.find((u) => u.id === val);
+                  if (found) form.setFieldValue('userName', found.name);
+                }}
+                popupRender={(menu) => (
+                  <>
+                    {menu}
+                    <Divider style={{ margin: '8px 0' }} />
+                    <Space style={{ padding: '0 8px 4px', width: '100%' }}>
+                      <Input
+                        placeholder="New user name"
+                        value={quickUserName}
+                        onChange={(e) => setQuickUserName(e.target.value)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter') handleQuickAddUser(e);
+                        }}
+                      />
+                      <Button
+                        type="primary"
+                        icon={<Plus size={14} />}
+                        loading={createUserMutation.isPending}
+                        onClick={handleQuickAddUser}
+                      >
+                        Add
+                      </Button>
+                    </Space>
+                  </>
+                )}
               />
+            </Form.Item>
+            <Form.Item name="userName" hidden>
+              <Input />
             </Form.Item>
           </Col>
         </Row>
