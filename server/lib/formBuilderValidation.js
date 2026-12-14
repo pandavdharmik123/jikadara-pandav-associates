@@ -19,6 +19,7 @@ export const FORM_KEYS = [
   'MARRIAGE_REGISTRATION',
   'PROPERTY_TAX_NAME_TRANSFER',
   'NON_CREAMY_LAYER',
+  'INCOME_CERTIFICATE',
 ];
 
 export const FORM_STATUSES = ['DRAFT', 'COMPLETED', 'ARCHIVED'];
@@ -44,6 +45,7 @@ const ATTACHMENT_KEYS_BY_FORM = {
   MARRIAGE_REGISTRATION: new Set(),
   PROPERTY_TAX_NAME_TRANSFER: new Set(),
   NON_CREAMY_LAYER: new Set(),
+  INCOME_CERTIFICATE: new Set(),
 };
 
 const MAX_DATA_BYTES = 512 * 1024;
@@ -165,6 +167,14 @@ export function deriveRecordTitle(formKey, data) {
       text(data.transferee?.name) ||
       text(data.owner?.name) ||
       'Property Tax – Name Transfer'
+    );
+  }
+
+  if (formKey === 'INCOME_CERTIFICATE') {
+    return (
+      text(data.applicant?.fullName) ||
+      text(data.application?.applicationNumber) ||
+      'Income Certificate (આવકનો દાખલો)'
     );
   }
 

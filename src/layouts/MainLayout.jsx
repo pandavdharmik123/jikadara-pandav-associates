@@ -250,6 +250,11 @@ export default function MainLayout() {
           permissionKey: '/app/tools/form-builder',
           label: 'Non-Creamy Layer Certificate',
         },
+        {
+          key: '/app/tools/form-builder/income-certificate',
+          permissionKey: '/app/tools/form-builder',
+          label: 'Income Certificate',
+        },
       ],
     },
   ];
