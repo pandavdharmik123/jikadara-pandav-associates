@@ -361,6 +361,10 @@ export default function Dashboard() {
     ? { profit: monthlyTaskNet, expense: monthlyGeTotal, net: monthlyFinalNet }
     : { profit: fyTaskNet, expense: fyGeTotal, net: fyFinalNet };
 
+  const activeTasksIncome = Number(stats?.activeTasksIncome ?? 0);
+  const activeTasksExpense = Number(stats?.activeTasksExpense ?? 0);
+  const activeTasksNet = Number(stats?.activeTasksNet ?? (activeTasksIncome - activeTasksExpense));
+
   const recentTasks = recent?.recentTasks || [];
   const recentClients = recent?.recentClients || [];
   const getInitials = (name) =>
@@ -585,6 +589,54 @@ export default function Dashboard() {
               </span>
               <span className="office-finance-row-value" style={{ color: '#2563eb' }}>
                 <PrivacyAmount amount={activeFinance.net} color="#2563eb" />
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Active tasks financial totals */}
+      <div className="office-card">
+        <div className="office-card-head office-finance-head">
+          <div className="office-card-copy">
+            <h3 className="office-card-title">Active &amp; in-progress financials</h3>
+            <span className="office-card-sub">
+              {stats?.activeOnlyTasks ?? 0} active · {stats?.inProgressTasks ?? 0} in progress
+            </span>
+          </div>
+          <div className="office-head-tools">
+            <Tooltip title={isRevealed ? 'Hide amounts' : 'Reveal amounts (PIN required)'}>
+              <Button type="text" size="small" className="office-eye-btn" onClick={handleToggleEye}>
+                {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                <span>{isRevealed ? 'Hide' : 'View'}</span>
+              </Button>
+            </Tooltip>
+          </div>
+        </div>
+        <div className="office-card-body">
+          <div className="office-finance-rows">
+            <div className="office-finance-row office-finance-row--income">
+              <span className="office-finance-row-label">
+                <TrendingUp size={13} /> Total income
+              </span>
+              <span className="office-finance-row-value" style={{ color: '#059669' }}>
+                <PrivacyAmount amount={activeTasksIncome} color="#059669" />
+              </span>
+            </div>
+            <div className="office-finance-row office-finance-row--expense">
+              <span className="office-finance-row-label">
+                <TrendingDown size={13} /> Total expense
+              </span>
+              <span className="office-finance-row-value" style={{ color: '#dc2626' }}>
+                <PrivacyAmount amount={activeTasksExpense} color="#dc2626" />
+              </span>
+            </div>
+            <div className="office-finance-row office-finance-row--net">
+              <span className="office-finance-row-label">
+                <Wallet size={13} /> Net balance
+              </span>
+              <span className="office-finance-row-value" style={{ color: '#2563eb' }}>
+                <PrivacyAmount amount={activeTasksNet} color="#2563eb" />
               </span>
             </div>
           </div>
