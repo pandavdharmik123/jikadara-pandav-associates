@@ -6,6 +6,7 @@ import { App as NativeApp } from '@capacitor/app';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/AppShell';
+import AppUpdateManager from './components/AppUpdateManager';
 import LedgerGate from './components/LedgerGate';
 import ToolGate from './components/ToolGate';
 import AdvocateGate from './components/AdvocateGate';
@@ -173,6 +174,7 @@ export default function App() {
         }}
       >
         <HashRouter>
+          <AppUpdateManager />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
 

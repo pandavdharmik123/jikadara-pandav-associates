@@ -71,7 +71,7 @@ export function hasPageAccess(user, pageKey) {
 
   // ADMIN role access: user management, document types, recycle bin, and tools
   if (user.role === 'ADMIN') {
-    return pageKey === '/app/admin/users' || pageKey === '/app/admin/document-types' || pageKey === '/app/admin/backup' || pageKey === '/app/recycle-bin' || pageKey.startsWith('/app/tools/') || pageKey === '/app/office-expenses' || pageKey === '/app/nondh-status' || pageKey === '/app/verabill' || pageKey === '/app/notary-hisab';
+    return pageKey === '/app/admin/users' || pageKey === '/app/admin/document-types' || pageKey === '/app/admin/backup' || pageKey === '/app/admin/mobile-updates' || pageKey === '/app/recycle-bin' || pageKey.startsWith('/app/tools/') || pageKey === '/app/office-expenses' || pageKey === '/app/nondh-status' || pageKey === '/app/verabill' || pageKey === '/app/notary-hisab';
   }
 
   // Non-admin cannot access admin panel users

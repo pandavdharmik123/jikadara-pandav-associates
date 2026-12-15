@@ -49,9 +49,15 @@ router.get('/dashboard', requireAuth, async (req, res) => {
       ],
     });
 
+    const activeTaskWhere = {
+      ...userFilter,
+      status: { in: ['ACTIVE', 'IN_PROGRESS'] },
+      startDate: { gte: fyStart, lte: fyEnd },
+    };
+
     const [
       totalClients,
-      activeTasks,
+      activeTaskGroups,
       completedTasks,
       monthlyAgg,
       fyAgg,
@@ -59,7 +65,16 @@ router.get('/dashboard', requireAuth, async (req, res) => {
       fyDirectIncomeAgg,
     ] = await Promise.all([
       prisma.client.count({ where: userFilter }),
-      prisma.task.count({ where: { ...userFilter, status: { in: ['ACTIVE', 'IN_PROGRESS'] }, startDate: { gte: fyStart, lte: fyEnd } } }),
+      prisma.task.groupBy({
+        by: ['status'],
+        where: activeTaskWhere,
+        _count: { _all: true },
+        _sum: {
+          totalIncome: true,
+          totalExpense: true,
+          netAmount: true,
+        },
+      }),
       prisma.task.count({ where: { ...userFilter, status: 'DONE', ...completedDateFilter(fyStart, fyEnd) } }),
       isMonthInFy ? prisma.task.aggregate({
         where: {
@@ -125,10 +140,31 @@ router.get('/dashboard', requireAuth, async (req, res) => {
     const fyTotalInc = fyTaskInc + fyDirectInc;
     const fyNet = fyTotalInc - fyTaskExp;
 
+    let activeOnlyTasks = 0;
+    let inProgressTasks = 0;
+    let activeTasksIncome = 0;
+    let activeTasksExpense = 0;
+
+    for (const group of activeTaskGroups) {
+      const count = group._count?._all || 0;
+      if (group.status === 'ACTIVE') activeOnlyTasks += count;
+      if (group.status === 'IN_PROGRESS') inProgressTasks += count;
+      activeTasksIncome += Number(group._sum?.totalIncome) || 0;
+      activeTasksExpense += Number(group._sum?.totalExpense) || 0;
+    }
+
+    const activeTasks = activeOnlyTasks + inProgressTasks;
+    const activeTasksNet = activeTasksIncome - activeTasksExpense;
+
     res.json({
       stats: {
         totalClients,
         activeTasks,
+        activeOnlyTasks,
+        inProgressTasks,
+        activeTasksIncome,
+        activeTasksExpense,
+        activeTasksNet,
         completedTasks,
         monthlyIncome: mTotalInc,
         monthlyExpense: mTaskExp,

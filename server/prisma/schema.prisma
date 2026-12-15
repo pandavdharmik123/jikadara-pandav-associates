@@ -94,6 +94,9 @@ model User {
   // ─── Notary Hisab ───
   notaryRegistersCreated NotaryRegister[] @relation("NotaryRegisterCreator")
   notaryEntriesAssigned  NotaryEntry[]    @relation("NotaryEntryAssignee")
+
+  // ─── Mobile App Releases ───
+  mobileAppReleases      MobileAppRelease[] @relation("MobileReleaseCreator")
 }
 
 // ─── Refresh Tokens (sliding sessions) ───────────────────
@@ -857,4 +860,36 @@ model KhatabookEntry {
   @@index([ownerUserId, khatabookUserId])
   @@index([khatabookUserId, expenseDate])
   @@index([expenseDate])
+}
+
+// ─── Mobile App Self-Hosted Releases (OTA + APK) ────────
+
+enum MobileReleaseType {
+  OTA
+  APK
+}
+
+model MobileAppRelease {
+  id                   String            @id @default(uuid())
+  platform             String            @default("android")
+  releaseType          MobileReleaseType
+  versionName          String
+  versionCode          Int               @default(1)
+  minNativeVersionCode Int               @default(1)
+  mandatory            Boolean           @default(false)
+  releaseNotes         String            @default("")
+  checksum             String            @default("")
+  fileName             String
+  mimeType             String
+  fileSize             Int               @default(0)
+  fileData             Bytes?
+  externalUrl          String?
+  isActive             Boolean           @default(true)
+  createdById          String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  createdBy User? @relation("MobileReleaseCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([platform, releaseType, isActive, createdAt(sort: Desc)])
 }

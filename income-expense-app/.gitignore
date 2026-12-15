@@ -1,5 +1,6 @@
 node_modules/
 dist/
+releases/
 
 # Local environment configuration (never commit API URLs/secrets)
 .env
@@ -9,3 +10,8 @@ dist/
 # Capacitor/native build output is already covered by android/.gitignore
 # and ios/.gitignore; keep this file for environments that extract only this folder.
 .DS_Store
+
+# Release signing credentials (never commit)
+android/keystore.properties
+*.jks
+*.keystore

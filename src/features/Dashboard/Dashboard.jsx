@@ -135,6 +135,10 @@ export default function Dashboard() {
   const monthlyTaskNet = stats?.monthlyNet || 0;
   const monthlyFinalNet = Number(monthlyTaskNet) - monthlyGeTotal;
 
+  const activeTasksIncome = Number(stats?.activeTasksIncome ?? 0);
+  const activeTasksExpense = Number(stats?.activeTasksExpense ?? 0);
+  const activeTasksNet = Number(stats?.activeTasksNet ?? (activeTasksIncome - activeTasksExpense));
+
   const recentTasksColumns = [
     {
       title: 'CLIENT',
@@ -496,7 +500,7 @@ export default function Dashboard() {
       </Card>
 
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={8}>
           <Card bordered={false} style={{ borderRadius: '12px', boxShadow: '0 2px 4px -1px rgba(0, 0, 0, 0.05)', height: '100%' }} styles={{ body: { padding: '20px' } }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#1e293b' }}>
@@ -548,7 +552,7 @@ export default function Dashboard() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={8}>
           <Card bordered={false} style={{ borderRadius: '12px', boxShadow: '0 2px 4px -1px rgba(0, 0, 0, 0.05)', height: '100%' }} styles={{ body: { padding: '20px' } }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#1e293b' }}>
@@ -594,6 +598,63 @@ export default function Dashboard() {
                 <Text style={{ color: '#64748b', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Net Profit</Text>
                 <Title level={4} style={{ margin: 0, color: '#3b82f6', fontWeight: 700 }}>
                   <PrivacyAmount amount={monthlyFinalNet} color="#3b82f6" />
+                </Title>
+              </div>
+            </div>
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={8}>
+          <Card bordered={false} style={{ borderRadius: '12px', boxShadow: '0 2px 4px -1px rgba(0, 0, 0, 0.05)', height: '100%' }} styles={{ body: { padding: '20px' } }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#1e293b' }}>
+                  Active &amp; In Progress Financials
+                </Title>
+                <Tag color="orange" style={{ borderRadius: 10, margin: 0, fontWeight: 600 }}>
+                  {stats?.activeOnlyTasks ?? 0} Active · {stats?.inProgressTasks ?? 0} In Progress
+                </Tag>
+              </div>
+              <Tooltip title={isRevealed ? "Hide amounts" : "Reveal amounts (PIN required)"}>
+                <Button
+                  type="text"
+                  size="small"
+                  onClick={handleToggleEye}
+                  style={{
+                    borderRadius: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '4px 8px',
+                    backgroundColor: isRevealed ? '#f1f5f9' : '#eff6ff',
+                    color: isRevealed ? '#64748b' : '#2563eb',
+                    fontWeight: 600,
+                    fontSize: '12px',
+                    gap: 6,
+                  }}
+                >
+                  {isRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                  <span>{isRevealed ? 'Hide' : 'View'}</span>
+                </Button>
+              </Tooltip>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ padding: '16px 20px', background: '#f8fafc', borderRadius: 8, borderLeft: '4px solid #10b981', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ color: '#64748b', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Income</Text>
+                <Title level={4} style={{ margin: 0, color: '#10b981', fontWeight: 700 }}>
+                  <PrivacyAmount amount={activeTasksIncome} color="#10b981" />
+                </Title>
+              </div>
+              <div style={{ padding: '16px 20px', background: '#f8fafc', borderRadius: 8, borderLeft: '4px solid #ef4444', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ color: '#64748b', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Expense</Text>
+                <Title level={4} style={{ margin: 0, color: '#ef4444', fontWeight: 700 }}>
+                  <PrivacyAmount amount={activeTasksExpense} color="#ef4444" />
+                </Title>
+              </div>
+              <div style={{ padding: '16px 20px', background: '#f8fafc', borderRadius: 8, borderLeft: '4px solid #3b82f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ color: '#64748b', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Net Balance</Text>
+                <Title level={4} style={{ margin: 0, color: '#3b82f6', fontWeight: 700 }}>
+                  <PrivacyAmount amount={activeTasksNet} color="#3b82f6" />
                 </Title>
               </div>
             </div>
