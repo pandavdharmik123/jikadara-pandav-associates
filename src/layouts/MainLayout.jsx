@@ -30,6 +30,7 @@ import {
   FileSpreadsheet,
   Receipt,
   CloudUpload,
+  Smartphone,
   BookMarked,
   BookOpen,
   Landmark,
@@ -317,6 +318,11 @@ export default function MainLayout() {
             key: '/app/admin/backup',
             icon: <CloudUpload size={20} />,
             label: 'Database Backups',
+          },
+          {
+            key: '/app/admin/mobile-updates',
+            icon: <Smartphone size={20} />,
+            label: 'Mobile App Updates',
           },
           {
             key: '/app/recycle-bin',

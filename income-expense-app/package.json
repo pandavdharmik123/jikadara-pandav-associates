@@ -1,7 +1,7 @@
 {
   "name": "jikadara-pandav-income-expense-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,9 @@
     "mobile:build": "vite build && cap copy",
     "mobile:sync": "vite build && cap sync",
     "android:open": "npm run mobile:build && cap open android",
-    "ios:open": "npm run mobile:build && cap open ios"
+    "ios:open": "npm run mobile:build && cap open ios",
+    "release:zip": "node scripts/publish-release.mjs --zip-only",
+    "release:ota": "node scripts/publish-release.mjs"
   },
   "dependencies": {
     "@ai4bharat/indic-transliterate": "^1.3.8",
@@ -22,6 +24,7 @@
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
+    "@capgo/capacitor-updater": "^8.54.3",
     "@pdf-lib/fontkit": "^1.1.1",
     "@tanstack/react-query": "^5.101.0",
     "antd": "^6.4.3",

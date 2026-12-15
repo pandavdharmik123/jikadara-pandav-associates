@@ -20,6 +20,7 @@ import ExcelSheetsPage, { ExcelSheetsRedirect } from './features/ExcelSheets/Exc
 import AdminUsers from './features/Admin/AdminUsers';
 import DocumentTypesAdmin from './features/Admin/DocumentTypesAdmin';
 import BackupManager from './features/Admin/BackupManager';
+import MobileReleases from './features/Admin/MobileReleases';
 import RecycleBin from './features/RecycleBin/RecycleBin';
 import UserProfile from './features/Profile/UserProfile';
 
@@ -262,6 +263,7 @@ export default function App() {
                 <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
                   <Route path="admin/users" element={<AdminUsers />} />
                   <Route path="admin/backup" element={<BackupManager />} />
+                  <Route path="admin/mobile-updates" element={<MobileReleases />} />
                 </Route>
 
                 {/* Document Types Route */}

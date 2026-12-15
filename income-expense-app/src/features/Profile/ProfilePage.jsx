@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Button, Modal, Select, message } from 'antd';
 import {
   Building2,
@@ -6,6 +7,7 @@ import {
   LogOut,
   Mail,
   Phone,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
@@ -14,6 +16,8 @@ import { Capacitor } from '@capacitor/core';
 import useAuthStore from '../../store/authStore';
 import { useActiveFinancialYear } from '../../hooks/useFinancialYears';
 import { useInstallPrompt } from '../../hooks/useInstallPrompt';
+import { getInstalledVersionInfo } from '../../lib/appUpdater';
+import { triggerManualUpdateCheck } from '../../components/AppUpdateManager';
 import { APP_VERSION, COMPANY_NAME, COMPANY_TAGLINE } from '../../lib/config';
 import { dayjs } from '../../lib/date';
 
@@ -55,6 +59,20 @@ export default function ProfilePage() {
   // Inside the native shells the app is already installed; browser install
   // prompts would be confusing and cannot work there.
   const isNative = Capacitor.isNativePlatform();
+  const [versionLabel, setVersionLabel] = useState(`v${APP_VERSION}`);
+
+  useEffect(() => {
+    if (!isNative) return undefined;
+    let active = true;
+    getInstalledVersionInfo().then((info) => {
+      if (!active) return;
+      const buildPart = info.versionCode ? ` (Build ${info.versionCode})` : '';
+      setVersionLabel(`v${info.bundleVersion}${buildPart}`);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isNative]);
 
   const handleInstall = async () => {
     const outcome = await install();
@@ -142,13 +160,24 @@ export default function ProfilePage() {
         </div>
         <div className="card" style={{ padding: '4px 14px' }}>
           <InfoRow icon={Building2} label="Company" value={COMPANY_NAME} />
-          <InfoRow icon={Smartphone} label="Version" value={`v${APP_VERSION}`} />
+          <InfoRow icon={Smartphone} label="Version" value={versionLabel} />
           <InfoRow
             icon={ShieldCheck}
             label="Data"
             value="Shared office ledger"
           />
         </div>
+        {isNative ? (
+          <Button
+            block
+            size="large"
+            icon={<RefreshCw size={16} />}
+            onClick={triggerManualUpdateCheck}
+            style={{ marginTop: 10, height: 44, borderRadius: 12, fontWeight: 700 }}
+          >
+            Check for updates
+          </Button>
+        ) : null}
         <p style={{ margin: '8px 2px 0', fontSize: 11, color: '#64748b', lineHeight: 1.5 }}>
           {COMPANY_TAGLINE}. Every entry is stored in the same database and transaction table used
           by the main website, so both apps always show the same records.

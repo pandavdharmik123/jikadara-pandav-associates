@@ -16,6 +16,14 @@
     "scrollEnabled": false
   },
   "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "appReadyTimeout": 15000,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true,
+      "statsUrl": ""
+    },
     "CapacitorHttp": {
       "enabled": true
     },
