@@ -8,6 +8,14 @@ const getUserFilter = (req) => {
   return req.user.role === 'ADMIN' ? {} : { userId: req.user.id };
 };
 
+function sanitizeSignature(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('data:image/')) return null;
+  if (trimmed.length > 1024 * 1024) return null;
+  return trimmed;
+}
+
 // Create an invoice
 router.post('/', requireAuth, async (req, res) => {
   try {
@@ -21,7 +29,8 @@ router.post('/', requireAuth, async (req, res) => {
       subTotal,
       total,
       balance,
-      items
+      items,
+      signature
     } = req.body;
 
     const userFilter = getUserFilter(req);
@@ -48,7 +57,8 @@ router.post('/', requireAuth, async (req, res) => {
           subTotal,
           total,
           balance,
-          items
+          items,
+          ...(signature !== undefined ? { signature: sanitizeSignature(signature) } : {})
         }
       });
       return res.status(200).json({ invoice: updatedInvoice });
@@ -66,7 +76,8 @@ router.post('/', requireAuth, async (req, res) => {
         subTotal,
         total,
         balance,
-        items
+        items,
+        signature: sanitizeSignature(signature)
       }
     });
 
@@ -114,7 +125,8 @@ router.put('/:id', requireAuth, async (req, res) => {
       subTotal,
       total,
       balance,
-      items
+      items,
+      signature
     } = req.body;
 
     const userFilter = getUserFilter(req);
@@ -139,7 +151,8 @@ router.put('/:id', requireAuth, async (req, res) => {
         subTotal,
         total,
         balance,
-        items
+        items,
+        ...(signature !== undefined ? { signature: sanitizeSignature(signature) } : {})
       }
     });
 

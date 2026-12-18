@@ -1,12 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Card, Col, Row, Typography, Input, InputNumber, Button, Divider, message, DatePicker, Select, Table, Modal, Space, Tag, Popconfirm, Tooltip } from 'antd';
+import { Card, Col, Row, Typography, Input, InputNumber, Button, Divider, message, DatePicker, Select, Table, Modal, Space, Tag, Popconfirm, Tooltip, Upload } from 'antd';
 import dayjs from 'dayjs';
-import { Plus, Trash2, FileSignature, Printer, Eye, Edit, Save, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, FileSignature, Printer, Eye, Edit, Save, RefreshCw, Camera, Wand2 } from 'lucide-react';
 import { IndicTransliterate } from "@ai4bharat/indic-transliterate";
 import html2pdf from 'html2pdf.js';
 import { useTasks } from '../../hooks/useTasks';
 import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice } from '../../hooks/useInvoices';
 import InvoicePrintLayout from './InvoicePrintLayout';
+import { prepareSignatureImage, cleanSignatureImage } from '../FormBuilder/utils/panImages';
+
+const SIGNATURE_STORAGE_KEY = 'jp_invoice_authorized_signature';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -65,6 +68,61 @@ export default function InvoiceGenerator({ currentAccentColor }) {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [jamaAmount, setJamaAmount] = useState(0); // Paid amount
   const [paymentInfo, setPaymentInfo] = useState('Account No: 0123456789\nA/C Name: your name\nBank Detail: add your bank details');
+  const [signature, setSignature] = useState(() => {
+    try {
+      return localStorage.getItem(SIGNATURE_STORAGE_KEY) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [cleaningSignature, setCleaningSignature] = useState(false);
+
+  const persistDefaultSignature = (nextSrc) => {
+    setSignature(nextSrc || null);
+    try {
+      if (nextSrc) localStorage.setItem(SIGNATURE_STORAGE_KEY, nextSrc);
+      else localStorage.removeItem(SIGNATURE_STORAGE_KEY);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleSignatureUpload = (file) => {
+    if (!file.type?.startsWith('image/')) {
+      message.error('Please choose a PNG or JPEG image.');
+      return Upload.LIST_IGNORE;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      message.error('Please choose an image smaller than 3 MB.');
+      return Upload.LIST_IGNORE;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const rawSrc = String(reader.result);
+      try {
+        const prepared = await prepareSignatureImage(rawSrc);
+        persistDefaultSignature(prepared.src);
+      } catch {
+        persistDefaultSignature(rawSrc);
+      }
+    };
+    reader.readAsDataURL(file);
+    return false;
+  };
+
+  const handleCleanSignature = async () => {
+    if (!signature || cleaningSignature) return;
+    setCleaningSignature(true);
+    try {
+      const cleaned = await cleanSignatureImage(signature);
+      persistDefaultSignature(cleaned.src);
+      message.success('Signature cleaned — background removed.');
+    } catch (error) {
+      message.error(error?.message || 'Could not clean this signature.');
+    } finally {
+      setCleaningSignature(false);
+    }
+  };
 
   // Calculations
   const subTotal = items.reduce((sum, item) => sum + ((item.price || 0) * (item.qty || 0)), 0);
@@ -225,7 +283,8 @@ export default function InvoiceGenerator({ currentAccentColor }) {
       subTotal,
       total,
       balance,
-      items
+      items,
+      signature: signature || null
     };
 
     // Determine target ID to edit:
@@ -297,6 +356,9 @@ export default function InvoiceGenerator({ currentAccentColor }) {
     setSelectedTaskId(invoice.taskId || null);
     setDiscountAmount(Number(invoice.discountAmount) || 0);
     setJamaAmount(Number(invoice.jamaAmount) || 0);
+    if (invoice.signature) {
+      setSignature(invoice.signature);
+    }
 
     let parsedItems = invoice.items;
     if (typeof parsedItems === 'string') {
@@ -528,6 +590,78 @@ export default function InvoiceGenerator({ currentAccentColor }) {
                   <Input aria-label="Balance amount" value={formatMoney(balance)} disabled style={{ width: '100%' }} />
                 </Col>
               </Row>
+
+              <Divider style={{ margin: '12px 0' }} />
+
+              <div>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
+                  Authorised Signature (Optional)
+                </Text>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div
+                    style={{
+                      width: 150,
+                      height: 60,
+                      borderRadius: 8,
+                      border: '1px dashed #cbd5e1',
+                      backgroundColor: '#f8fafc',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                      padding: 4,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {signature ? (
+                      <img
+                        src={signature}
+                        alt="Authorised signature preview"
+                        style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                      />
+                    ) : (
+                      <Camera size={18} color="#94a3b8" />
+                    )}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>
+                      Printed directly above the Authorised Sign line. If the upload shows paper or shadow, use Clean signature.
+                    </div>
+                    <Space size={8} wrap>
+                      <Upload
+                        accept="image/png,image/jpeg"
+                        showUploadList={false}
+                        beforeUpload={handleSignatureUpload}
+                      >
+                        <Button size="small" icon={<Camera size={13} />}>
+                          {signature ? 'Replace signature' : 'Upload signature'}
+                        </Button>
+                      </Upload>
+                      {signature ? (
+                        <>
+                          <Button
+                            size="small"
+                            icon={<Wand2 size={13} />}
+                            onClick={handleCleanSignature}
+                            loading={cleaningSignature}
+                            style={{ color: currentAccentColor, borderColor: currentAccentColor }}
+                          >
+                            {cleaningSignature ? 'Cleaning…' : 'Clean signature'}
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            onClick={() => persistDefaultSignature(null)}
+                          >
+                            Remove
+                          </Button>
+                        </>
+                      ) : null}
+                    </Space>
+                  </div>
+                </div>
+              </div>
             </Card>
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}>
@@ -544,7 +678,8 @@ export default function InvoiceGenerator({ currentAccentColor }) {
                     discountAmount: discountVal,
                     total,
                     jamaAmount,
-                    balance
+                    balance,
+                    signature
                   });
                   setPreviewVisible(true);
                 }}
@@ -613,6 +748,7 @@ export default function InvoiceGenerator({ currentAccentColor }) {
           total={total}
           jamaAmount={jamaAmount}
           balance={balance}
+          signature={signature}
         />
       </div>
 
@@ -650,6 +786,7 @@ export default function InvoiceGenerator({ currentAccentColor }) {
             total={previewInvoice?.total}
             jamaAmount={previewInvoice?.jamaAmount}
             balance={previewInvoice?.balance}
+            signature={previewInvoice?.signature}
           />
         </div>
       </Modal>

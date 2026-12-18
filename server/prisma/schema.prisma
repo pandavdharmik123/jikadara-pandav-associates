@@ -318,6 +318,7 @@ model Invoice {
   total          Decimal   @default(0) @db.Decimal(12, 2)
   balance        Decimal   @default(0) @db.Decimal(12, 2)
   items          Json
+  signature      String?
   isDeleted      Boolean   @default(false)
   deletedAt      DateTime?
   createdAt      DateTime  @default(now())
