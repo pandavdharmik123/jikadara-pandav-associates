@@ -11,7 +11,8 @@ const InvoicePrintLayout = React.forwardRef(({
   discountVal,
   total,
   jamaAmount,
-  balance
+  balance,
+  signature
 }, ref) => {
   return (
     <div ref={ref} className="invoice-print-wrapper" style={{
@@ -174,8 +175,25 @@ const InvoicePrintLayout = React.forwardRef(({
 
           {/* ─── Bottom Signature Line ─── */}
           <div style={{ display: 'flex', justifyContent: 'flex-start', fontSize: 12, fontWeight: 600, color: '#334155', paddingLeft: 6, marginTop: 'auto', marginBottom: 2 }}>
-            <div style={{ textAlign: 'center', borderTop: '2px solid #0f172a', paddingTop: 5, width: '160px' }}>
-              Authorised Sign
+            <div style={{ width: '160px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              {signature ? (
+                <img
+                  src={signature}
+                  alt="Authorised Signature"
+                  style={{
+                    maxWidth: '150px',
+                    maxHeight: '58px',
+                    width: 'auto',
+                    height: 'auto',
+                    objectFit: 'contain',
+                    display: 'block',
+                    marginBottom: 4,
+                  }}
+                />
+              ) : null}
+              <div style={{ textAlign: 'center', borderTop: '2px solid #0f172a', paddingTop: 5, width: '100%' }}>
+                Authorised Sign
+              </div>
             </div>
           </div>
 
