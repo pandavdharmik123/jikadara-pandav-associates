@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Row, Col, Card, Typography, Table, Tag, Empty, Button, Tooltip, DatePicker, Dropdown, message } from 'antd';
 import { Users, CheckSquare, CheckCircle, ArrowRight, ClipboardList, FolderOpen, Eye, EyeOff, Calendar, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { formatCurrency } from '../../utils/currency';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getNavigationState } from '../../utils/tableQueryHelpers';
 import { DashboardSkeleton, TableLoadingSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
 import { useDashboardStats, useRecentData } from '../../hooks/useReports';
@@ -21,6 +22,7 @@ const { Title, Text } = Typography;
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, activeFinancialYear } = useAuthStore();
   const { data: profile } = useCurrentProfile();
   const activeUser = profile || user;
@@ -150,7 +152,7 @@ export default function Dashboard() {
       dataIndex: 'documentType',
       key: 'documentType',
       render: (text, record) => (
-        <a style={{ color: '#2563eb', fontSize: '13px' }} onClick={() => navigate(`/app/tasks/${record.id}`)}>{text}</a>
+        <a style={{ color: '#2563eb', fontSize: '13px' }} onClick={() => navigate(`/app/tasks/${record.id}`, { state: getNavigationState(location) })}>{text}</a>
       )
     },
     {
@@ -190,7 +192,7 @@ export default function Dashboard() {
       dataIndex: 'name',
       key: 'name',
       render: (text, record) => (
-        <a style={{ color: '#2563eb', fontWeight: 500, fontSize: '13px' }} onClick={() => navigate(`/app/clients/${record.id}`)}>{text}</a>
+        <a style={{ color: '#2563eb', fontWeight: 500, fontSize: '13px' }} onClick={() => navigate(`/app/clients/${record.id}`, { state: getNavigationState(location) })}>{text}</a>
       )
     },
     {
@@ -349,7 +351,7 @@ export default function Dashboard() {
             type="text"
             size="small"
             icon={<Eye size={15} color="#2563eb" />}
-            onClick={() => navigate(`/app/tasks/${record.id}`)}
+            onClick={() => navigate(`/app/tasks/${record.id}`, { state: getNavigationState(location) })}
           />
         </Tooltip>
       ),

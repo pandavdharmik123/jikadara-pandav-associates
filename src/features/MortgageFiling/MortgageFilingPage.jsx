@@ -76,6 +76,7 @@ import {
 import MoePreviewPane from './components/MoePreviewPane';
 import MoeSavedDrawer from './components/MoeSavedDrawer';
 import MoeTemplateManagerModal from './components/MoeTemplateManagerModal';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
 import './moe.css';
 
 const { Title, Text } = Typography;
@@ -179,9 +180,38 @@ export default function MortgageFilingPage({ currentAccentColor }) {
 
   const [mode, setMode] = useState('dashboard'); // 'dashboard' (saved list) | 'builder'
   const [savedDocs, setSavedDocs] = useState([]);
-  const [listSearch, setListSearch] = useState('');
-  const [listStatus, setListStatus] = useState('ALL');
   const [dashboardLoading, setDashboardLoading] = useState(false);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: urlListSearch,
+    filters: listFilters,
+    setPage,
+    setSearch: setUrlListSearch,
+    setFilter: setListFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: { status: 'ALL' },
+  });
+
+  const [listSearchInput, setListSearchInput, listSearch] = useDebouncedSearchParam(
+    urlListSearch,
+    setUrlListSearch,
+    350
+  );
+  const listStatus = listFilters.status || 'ALL';
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: savedDocs.length,
+    isLoading: dashboardLoading,
+    setPage,
+  });
 
   const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
@@ -300,11 +330,12 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       setIsDirty(false);
       setActivePanels(['schedule1']);
       setMode('builder');
+      enterBuilderInUrl('');
       refreshPreview(fresh, activeTemplate?.fileName);
     });
   };
 
-  const handleOpenDoc = async (id) => {
+  const handleOpenDoc = useCallback(async (id, { syncUrl = true } = {}) => {
     try {
       const res = await fetchMoeDocument(id);
       const d = res.document;
@@ -324,11 +355,19 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       setIsDirty(false);
       setActivePanels(['schedule1']);
       setMode('builder');
+      if (syncUrl) enterBuilderInUrl(d.id);
       refreshPreview(normalizedFormData, d.template?.fileName);
     } catch {
       message.error('Failed to open MOE document');
     }
-  };
+  }, [enterBuilderInUrl, refreshPreview]);
+
+  useBuilderViewSync({
+    mode,
+    listModeValue: 'dashboard',
+    onReturnToList: useCallback(() => setMode('dashboard'), []),
+    onOpenFromUrl: useCallback((docId) => handleOpenDoc(docId, { syncUrl: false }), [handleOpenDoc]),
+  });
 
   const handleSave = async (overrideStatus) => {
     if (!formData) return null;
@@ -541,14 +580,14 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             <Input
               placeholder="Search title, security provider, borrower, bank..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-              value={listSearch}
-              onChange={(e) => setListSearch(e.target.value)}
+              value={listSearchInput}
+              onChange={(e) => setListSearchInput(e.target.value)}
               style={{ flex: 1, minWidth: 240, padding: '4px 12px' }}
               allowClear
             />
             <Select
               value={listStatus}
-              onChange={setListStatus}
+              onChange={(val) => setListFilter('status', val || 'ALL')}
               style={{ width: 180 }}
               options={[
                 { value: 'ALL', label: 'All Statuses' },
@@ -567,7 +606,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             rowKey="id"
             loading={dashboardLoading}
             dataSource={savedDocs}
-            pagination={{ pageSize: 10 }}
+            pagination={getPaginationProps({ showSizeChanger: true })}
             size="small"
             scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
             locale={{ emptyText: <Empty description="No MOE documents found. Click Add New MOE to create one." /> }}
@@ -1343,7 +1382,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Button icon={<ArrowLeft size={15} />} onClick={() => confirmDiscardIfDirty(() => setMode('dashboard'))} />
+          <Button icon={<ArrowLeft size={15} />} onClick={() => confirmDiscardIfDirty(() => { setMode('dashboard'); exitBuilderInUrl(); })} />
           <div>
             <Title level={4} style={{ margin: 0, fontWeight: 700 }}>
               {documentTitle || 'New Mortgage Filing (MOE)'}

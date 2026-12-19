@@ -6,13 +6,26 @@ import { TableLoadingSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
 import { formatCurrency } from '../../utils/currency';
 import { formatISTDate } from '../../utils/istDate';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 import dayjs from 'dayjs';
 
 const { Title, Text } = Typography;
 
 export default function RecycleBin() {
-  const [activeTab, setActiveTab] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const {
+    page,
+    pageSize,
+    search: searchQuery,
+    filters,
+    setPage,
+    setSearch: setSearchQuery,
+    setFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 12,
+    defaultFilters: { tab: 'ALL' },
+  });
+  const activeTab = filters.tab || 'ALL';
 
   const { data, isLoading } = useRecycleBin();
   const restoreMutation = useRestoreItem();
@@ -242,6 +255,14 @@ export default function RecycleBin() {
       return true;
     });
   }, [formattedItems, activeTab, searchQuery]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredItems.length,
+    isLoading,
+    setPage,
+  });
 
   const handleRestore = async (item) => {
     try {
@@ -541,7 +562,7 @@ export default function RecycleBin() {
             prefix={<Search size={15} style={{ color: '#94a3b8' }} />}
             placeholder="Search deleted items..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => setSearchQuery(e.target.value, { replace: true })}
             style={{ width: 220, borderRadius: '8px' }}
             allowClear
           />
@@ -577,7 +598,7 @@ export default function RecycleBin() {
       >
         <Tabs
           activeKey={activeTab}
-          onChange={setActiveTab}
+          onChange={(tab) => setFilter('tab', tab)}
           items={tabItems}
           style={{ marginBottom: 12 }}
         />
@@ -605,7 +626,7 @@ export default function RecycleBin() {
             columns={columns}
             dataSource={filteredItems}
             rowKey={(r) => `${r.type}-${r.id}`}
-            pagination={{ pageSize: 12, showSizeChanger: true }}
+            pagination={getPaginationProps({ showSizeChanger: true })}
             size="middle"
           />
         )}

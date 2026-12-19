@@ -4,6 +4,7 @@ import { Plus, Edit, Trash2 } from 'lucide-react';
 import { useDocumentTypes, useCreateDocumentType, useUpdateDocumentType, useDeleteDocumentType } from '../../hooks/useDocumentTypes';
 import { TableLoadingSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 import dayjs from 'dayjs';
 
 const { Title, Text } = Typography;
@@ -14,6 +15,14 @@ export default function DocumentTypesAdmin() {
   const [typeName, setTypeName] = useState('');
 
   const { data: documentTypes, isLoading } = useDocumentTypes();
+  const { page, pageSize, setPage, getPaginationProps } = useTableQueryState({ defaultPageSize: 10 });
+  useClampTablePage({
+    page,
+    pageSize,
+    total: documentTypes?.length,
+    isLoading,
+    setPage,
+  });
   const createMutation = useCreateDocumentType();
   const updateMutation = useUpdateDocumentType();
   const deleteMutation = useDeleteDocumentType();
@@ -134,7 +143,7 @@ export default function DocumentTypesAdmin() {
           dataSource={isLoading ? [] : documentTypes}
           rowKey="id"
           loading={false}
-          pagination={{ pageSize: 10 }}
+          pagination={getPaginationProps({ showSizeChanger: true })}
           locale={{
             emptyText: isLoading ? (
               <TableLoadingSkeleton rows={6} columns={3} />

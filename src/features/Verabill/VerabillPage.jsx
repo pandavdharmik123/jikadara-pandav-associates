@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 import {
   Avatar,
   Button,
@@ -81,16 +82,41 @@ export default function VerabillPage() {
   const fyStartDate = toISTDateString(activeFinancialYear?.startDate);
   const fyEndDate = toISTDateString(activeFinancialYear?.endDate);
 
-  const [params, setParams] = useState({
-    page: 1,
-    pageSize: 20,
-    search: '',
-    clientName: '',
-    property: '',
-    workType: '',
-    sortBy: 'createdAt',
-    sortDir: 'desc',
+  const {
+    page,
+    pageSize,
+    search,
+    sortBy,
+    sortOrder,
+    filters,
+    resetAll,
+    handleAntdTableChange,
+    setPage,
+  } = useTableQueryState({
+    defaultPageSize: 20,
+    defaultSortBy: 'createdAt',
+    defaultSortOrder: 'desc',
+    paramMap: { sortOrder: 'sortDir' },
+    defaultFilters: {
+      clientName: '',
+      property: '',
+      workType: '',
+    },
   });
+
+  const params = useMemo(
+    () => ({
+      page,
+      pageSize,
+      search,
+      clientName: filters.clientName || '',
+      property: filters.property || '',
+      workType: filters.workType || '',
+      sortBy: sortBy || 'createdAt',
+      sortDir: sortOrder || 'desc',
+    }),
+    [page, pageSize, search, filters.clientName, filters.property, filters.workType, sortBy, sortOrder]
+  );
 
   const queryParams = useMemo(() => ({
     ...params,
@@ -135,6 +161,14 @@ export default function VerabillPage() {
 
   const entries = data?.entries || [];
   const total = data?.total || 0;
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total,
+    isLoading,
+    setPage,
+  });
 
   const printRef = useRef(null);
   const singlePrintRef = useRef(null);
@@ -507,16 +541,7 @@ export default function VerabillPage() {
   };
 
   const clearFilters = () => {
-    setParams({
-      page: 1,
-      pageSize: params.pageSize,
-      search: '',
-      clientName: '',
-      property: '',
-      workType: '',
-      sortBy: 'createdAt',
-      sortDir: 'desc',
-    });
+    resetAll();
   };
 
   const hasActiveFilters = Boolean(
@@ -901,19 +926,8 @@ export default function VerabillPage() {
     },
   ];
 
-  const handleTableChange = (pagination, filters, sorter) => {
-    setParams((p) => ({
-      ...p,
-      page: pagination.current,
-      pageSize: pagination.pageSize,
-      sortBy: sorter?.field || p.sortBy,
-      sortDir:
-        sorter?.order === 'ascend'
-          ? 'asc'
-          : sorter?.order === 'descend'
-            ? 'desc'
-            : p.sortDir,
-    }));
+  const handleTableChange = (pagination, filtersArg, sorter) => {
+    handleAntdTableChange(pagination, filtersArg, sorter);
   };
 
   const statCards = [

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage } from '../../hooks/useTableQueryState';
 import { Card, Col, Row, Typography, InputNumber, Divider, Statistic, Space, Select, Input, Button, message, Tooltip, Tag, Dropdown, Modal, Table, Popconfirm } from 'antd';
 import { IndicTransliterate } from "@ai4bharat/indic-transliterate";
 import { ArrowLeft, Calculator, Copy, Edit3, FileText, Plus, RefreshCw, Search, Trash2, Save, FolderOpen, RotateCcw, Cloud, MoreVertical, Sparkles } from 'lucide-react';
@@ -186,10 +187,47 @@ export default function JantriCalculator({ currentAccentColor }) {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'builder'
   const [savedList, setSavedList] = useState([]);
   const [listLoading, setListLoading] = useState(false);
-  const [listSearch, setListSearch] = useState('');
-  const [listTypeFilter, setListTypeFilter] = useState('ALL');
   const [isDirty, setIsDirty] = useState(false);
   const skipNextDirtyRef = useRef(true);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: listSearch,
+    filters: listFilters,
+    setPage,
+    setSearch: setListSearch,
+    setFilter: setListFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: { type: 'ALL' },
+  });
+  const listTypeFilter = listFilters.type || 'ALL';
+
+  const filteredList = useMemo(() => {
+    return savedList.filter((item) => {
+      if (listTypeFilter !== 'ALL' && item.propertyType !== listTypeFilter) return false;
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase().trim();
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.clientName || '').toLowerCase().includes(q) ||
+        (item.village || '').toLowerCase().includes(q) ||
+        (item.propertyDetails || '').toLowerCase().includes(q)
+      );
+    });
+  }, [savedList, listTypeFilter, listSearch]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredList.length,
+    isLoading: listLoading,
+    setPage,
+  });
 
   const fetchSavedList = useCallback(async () => {
     setListLoading(true);
@@ -611,18 +649,22 @@ export default function JantriCalculator({ currentAccentColor }) {
     skipNextDirtyRef.current = true;
     setIsDirty(false);
     setViewMode('builder');
+    enterBuilderInUrl('');
   };
 
-  const handleEditDocument = async (record) => {
+  const handleEditDocument = useCallback(async (record, { syncUrl = true } = {}) => {
     try {
       let calcData = record.calculationData;
+      let calcTitle = record.title;
       if (!calcData) {
         const res = await api.get(`/jantri/${record.id}`);
         calcData = res.data?.calculation?.calculationData;
+        calcTitle = calcTitle || res.data?.calculation?.title;
       }
       if (calcData) {
-        handleLoadCalculation(calcData, record.title, record.id);
+        handleLoadCalculation(calcData, calcTitle, record.id);
         setViewMode('builder');
+        if (syncUrl) enterBuilderInUrl(record.id);
       } else {
         message.error('Calculation data not found');
       }
@@ -630,7 +672,14 @@ export default function JantriCalculator({ currentAccentColor }) {
       console.error(err);
       message.error('Failed to load calculation');
     }
-  };
+  }, [enterBuilderInUrl]);
+
+  useBuilderViewSync({
+    mode: viewMode,
+    listModeValue: 'list',
+    onReturnToList: useCallback(() => setViewMode('list'), []),
+    onOpenFromUrl: useCallback((docId) => handleEditDocument({ id: docId }, { syncUrl: false }), [handleEditDocument]),
+  });
 
   const handleCloneDocument = async (record) => {
     try {
@@ -665,12 +714,14 @@ export default function JantriCalculator({ currentAccentColor }) {
         onOk: () => {
           setIsDirty(false);
           setViewMode('list');
+          exitBuilderInUrl();
           fetchSavedList();
         }
       });
       return;
     }
     setViewMode('list');
+    exitBuilderInUrl();
     fetchSavedList();
   };
 
@@ -795,18 +846,6 @@ export default function JantriCalculator({ currentAccentColor }) {
         maximumFractionDigits: 0
       });
     };
-
-    const filteredList = savedList.filter((item) => {
-      if (listTypeFilter !== 'ALL' && item.propertyType !== listTypeFilter) return false;
-      if (!listSearch.trim()) return true;
-      const q = listSearch.toLowerCase().trim();
-      return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.clientName || '').toLowerCase().includes(q) ||
-        (item.village || '').toLowerCase().includes(q) ||
-        (item.propertyDetails || '').toLowerCase().includes(q)
-      );
-    });
 
     const columns = [
       {
@@ -956,13 +995,13 @@ export default function JantriCalculator({ currentAccentColor }) {
                 placeholder="Search by title, buyer, village..."
                 prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
                 value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
+                onChange={(e) => setListSearch(e.target.value, { replace: true })}
                 allowClear
                 style={{ width: 320, padding: '4px 12px' }}
               />
               <Select
                 value={listTypeFilter}
-                onChange={setListTypeFilter}
+                onChange={(val) => setListFilter('type', val || 'ALL')}
                 style={{ width: 180 }}
                 options={[
                   { value: 'ALL', label: 'All Property Types' },
@@ -985,7 +1024,7 @@ export default function JantriCalculator({ currentAccentColor }) {
             rowKey="id"
             loading={listLoading}
             scroll={{ x: true, y: 'calc(100vh - 320px)' }}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
+            pagination={getPaginationProps({ showSizeChanger: false })}
             locale={{ emptyText: 'No saved Jantri calculations yet. Click "New Document" to start.' }}
           />
         </Card>

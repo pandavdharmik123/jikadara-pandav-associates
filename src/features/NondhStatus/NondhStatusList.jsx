@@ -41,6 +41,7 @@ import dayjs from 'dayjs';
 import EmptyState from '../../components/EmptyState';
 import { Sk, TableLoadingSkeleton } from '../../components/skeletons';
 import { formatCurrency } from '../../utils/currency';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 
 import {
   useNondhStatuses,
@@ -185,10 +186,28 @@ export default function NondhStatusList() {
 
   const data = serverRecords;
 
-  const [searchText, setSearchText] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [doneFilter, setDoneFilter] = useState('');
-  const [referenceFilter, setReferenceFilter] = useState('');
+  const {
+    page,
+    pageSize,
+    search: searchText,
+    filters,
+    setPage,
+    setSearch: setSearchText,
+    setFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 15,
+    defaultFilters: {
+      status: '',
+      done: '',
+      ref: '',
+    },
+  });
+
+  const statusFilter = filters.status;
+  const doneFilter = filters.done;
+  const referenceFilter = filters.ref;
+
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [editingId, setEditingId] = useState(null);
@@ -451,6 +470,14 @@ export default function NondhStatusList() {
       })
       .sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
   }, [data, searchText, statusFilter, doneFilter, referenceFilter]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredData.length,
+    isLoading,
+    setPage,
+  });
 
   // Summary Metrics
   const stats = useMemo(() => {
@@ -887,7 +914,7 @@ export default function NondhStatusList() {
                   {searchText && (
                     <button
                       type="button"
-                      onClick={() => setSearchText('')}
+                      onClick={() => setSearchText('', { replace: true })}
                       style={{
                         position: 'absolute',
                         right: 10,
@@ -909,7 +936,7 @@ export default function NondhStatusList() {
                 </div>
               )}
               value={searchText}
-              onChangeText={setSearchText}
+              onChangeText={(val) => setSearchText(val, { replace: true })}
               lang="gu"
             />
           </Col>
@@ -919,7 +946,7 @@ export default function NondhStatusList() {
               placeholder="Filter by Status"
               allowClear
               value={statusFilter || undefined}
-              onChange={(val) => setStatusFilter(val || '')}
+              onChange={(val) => setFilter('status', val || '')}
               style={{ width: '100%', height: 40 }}
             >
               <Option value="પ્રમાણિત">પ્રમાણિત (Certified)</Option>
@@ -935,7 +962,7 @@ export default function NondhStatusList() {
               placeholder="Filter Done / Not"
               allowClear
               value={doneFilter || undefined}
-              onChange={(val) => setDoneFilter(val || '')}
+              onChange={(val) => setFilter('done', val || '')}
               style={{ width: '100%', height: 40 }}
             >
               <Option value="Done">Done</Option>
@@ -948,7 +975,7 @@ export default function NondhStatusList() {
               placeholder="Filter by Reference"
               allowClear
               value={referenceFilter || undefined}
-              onChange={(val) => setReferenceFilter(val || '')}
+              onChange={(val) => setFilter('ref', val || '')}
               style={{ width: '100%', height: 40 }}
             >
               {uniqueReferences.map((ref) => (
@@ -979,7 +1006,7 @@ export default function NondhStatusList() {
               .join(' ')
           }
           loading={false}
-          pagination={{ pageSize: 15, showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} entries` }}
+          pagination={getPaginationProps({ showSizeChanger: true, showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} entries` })}
           scroll={{ x: 1410, y: 'calc(100vh - 320px)' }}
           size="middle"
           bordered

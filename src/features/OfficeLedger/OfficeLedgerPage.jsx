@@ -50,6 +50,7 @@ import OfficeLedgerPrintLayout from './OfficeLedgerPrintLayout';
 import OfficeSplitUsersModal from './OfficeSplitUsersModal';
 import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
 import { getExpenseAssignmentsBatch } from '../../services/khatabook';
+import useTableQueryState from '../../hooks/useTableQueryState';
 
 const { Title, Text } = Typography;
 
@@ -574,8 +575,27 @@ function OfficeLedgerPageContent() {
     [activeFinancialYear]
   );
 
-  const [filterMode, setFilterMode] = useState('MONTHLY');
-  const [selectedMonth, setSelectedMonth] = useState(() => getDefaultMonth(fyRange));
+  const {
+    filters,
+    setFilter,
+    resetAll,
+  } = useTableQueryState({
+    defaultFilters: {
+      mode: 'MONTHLY',
+      month: '',
+    },
+    resetPageOnFilterChange: false,
+  });
+
+  const filterMode = filters.mode === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
+  const selectedMonth = useMemo(() => {
+    if (filters.month) {
+      const parsed = dayjs(filters.month, 'YYYY-MM');
+      if (parsed.isValid()) return clampMonthToFy(parsed, fyRange);
+    }
+    return getDefaultMonth(fyRange);
+  }, [filters.month, fyRange]);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [modalEntryType, setModalEntryType] = useState('INCOME');
@@ -672,13 +692,12 @@ function OfficeLedgerPageContent() {
   }, [fyRange, filterMode, selectedMonth, fyLabel]);
 
   const resetFilters = () => {
-    setFilterMode('MONTHLY');
-    setSelectedMonth(getDefaultMonth(fyRange));
+    resetAll();
     setSplitModalOpen(false);
   };
 
   const handleFilterModeChange = (value) => {
-    setFilterMode(value);
+    setFilter('mode', value);
     setSplitModalOpen(false);
   };
 
@@ -984,7 +1003,7 @@ function OfficeLedgerPageContent() {
                   'That month is outside the selected financial year. Showing the nearest valid month instead.'
                 );
               }
-              setSelectedMonth(nextMonth);
+              setFilter('month', nextMonth.format('YYYY-MM'));
             }}
             disabledDate={disabledMonth}
             allowClear={false}

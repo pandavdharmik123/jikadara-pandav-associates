@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Typography,
   Card,
@@ -30,6 +29,7 @@ import {
 import dayjs from 'dayjs';
 import { PageSkeleton, TableLoadingSkeleton } from '../../components/skeletons';
 import { useBackupStatus, useBackupHistory, useRunBackup, useDeleteBackup } from '../../hooks/useBackup';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 
 const { Title, Text } = Typography;
 
@@ -61,11 +61,18 @@ const TRIGGER_COLORS = {
 };
 
 export default function BackupManager() {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const { page, pageSize, setPage, setPagination } = useTableQueryState({ defaultPageSize: 10 });
 
   const { data: status, isLoading, isFetching, refetch } = useBackupStatus();
   const { data: history, isLoading: historyLoading } = useBackupHistory(page, pageSize);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: history?.total,
+    isLoading: historyLoading,
+    setPage,
+  });
   const runMutation = useRunBackup();
   const deleteMutation = useDeleteBackup();
 
@@ -475,8 +482,7 @@ export default function BackupManager() {
             total: history?.total || 0,
             showSizeChanger: true,
             onChange: (nextPage, nextSize) => {
-              setPage(nextPage);
-              setPageSize(nextSize);
+              setPagination(nextPage, nextSize);
             },
           }}
         />

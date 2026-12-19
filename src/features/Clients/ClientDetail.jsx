@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Card, Typography, Button, Tag, Table, Space, Avatar, Modal, message } from 'antd';
 import { ArrowLeft, Plus, Phone, User as UserIcon, Calendar, NotebookText, Eye, Edit, Trash2 } from 'lucide-react';
 import { useClient } from '../../hooks/useClients';
@@ -11,12 +11,14 @@ import AddTaskModal from '../Tasks/AddTaskModal';
 import EditTaskModal from '../Tasks/EditTaskModal';
 import { formatCurrency } from '../../utils/currency';
 import useAuthStore from '../../store/authStore';
+import { getNavigationState, resolveBackUrl } from '../../utils/tableQueryHelpers';
 
 const { Title, Text } = Typography;
 
 export default function ClientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, activeFinancialYear } = useAuthStore();
   const { data: client, isLoading } = useClient(id, activeFinancialYear?.startDate, activeFinancialYear?.endDate);
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
@@ -66,7 +68,7 @@ export default function ClientDetail() {
       render: (text, record) => (
         <Space size="small">
           <NotebookText size={16} style={{ color: '#64748b' }} />
-          <a onClick={() => navigate(`/app/tasks/${record.id}`)} style={{ fontWeight: 600, color: '#0f172a' }}>{text}</a>
+          <a onClick={() => navigate(`/app/tasks/${record.id}`, { state: getNavigationState(location) })} style={{ fontWeight: 600, color: '#0f172a' }}>{text}</a>
         </Space>
       ),
     },
@@ -150,7 +152,7 @@ export default function ClientDetail() {
           <Button
             type="text"
             icon={<Eye size={16} />}
-            onClick={() => navigate(`/app/tasks/${record.id}`)}
+            onClick={() => navigate(`/app/tasks/${record.id}`, { state: getNavigationState(location) })}
             title="View Details"
           />
           <Button
@@ -178,7 +180,7 @@ export default function ClientDetail() {
           <Button
             type="text"
             icon={<ArrowLeft size={20} />}
-            onClick={() => navigate('/app/clients')}
+            onClick={() => navigate(resolveBackUrl(location, '/app/clients'))}
           />
           <Avatar size={56} style={{ backgroundColor: '#e0e7ff', color: '#4f46e5', fontWeight: 600, fontSize: 20 }}>
             {initials}

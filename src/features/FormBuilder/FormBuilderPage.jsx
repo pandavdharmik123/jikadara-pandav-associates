@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage } from '../../hooks/useTableQueryState';
 import { Button, Card, Drawer, Input, Modal, Popconfirm, Skeleton, Space, Table, Tag, Tooltip, Typography, message } from 'antd';
 import {
   Clock,
@@ -256,11 +257,21 @@ export default function FormBuilderPage() {
 
   const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState('list');
-  const [listSearch, setListSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFormKey, setDrawerFormKey] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [savedRecords, setSavedRecords] = useState([]);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: listSearch,
+    setPage,
+    setSearch: setListSearch,
+    getPaginationProps,
+  } = useTableQueryState({ defaultPageSize: 10 });
 
   useEffect(() => {
     const handler = (event) => {
@@ -421,13 +432,13 @@ export default function FormBuilderPage() {
   useEffect(() => {
     if (!activeTab) return;
     setViewMode('list');
-    setListSearch('');
     loadSavedRecords();
   }, [activeTab?.key]);
 
   const handleAddNew = () => {
     resetActiveForm();
     setViewMode('builder');
+    enterBuilderInUrl('');
   };
 
   const handleBackToList = async () => {
@@ -436,10 +447,11 @@ export default function FormBuilderPage() {
       if (!discard) return;
     }
     setViewMode('list');
+    exitBuilderInUrl();
     loadSavedRecords();
   };
 
-  const openSavedRecord = async (id, skipConfirm = false) => {
+  const openSavedRecord = async (id, skipConfirm = false, syncUrl = true) => {
     if (!activeTab) return;
     const key = activeTab.key;
 
@@ -484,6 +496,7 @@ export default function FormBuilderPage() {
       });
       setDrawerOpen(false);
       setViewMode('builder');
+      if (syncUrl) enterBuilderInUrl(record.id);
       message.success(`Opened “${record.title || 'saved form'}”.`);
     } catch (error) {
       message.error(
@@ -493,6 +506,38 @@ export default function FormBuilderPage() {
       setDrawerLoading(false);
     }
   };
+
+  useBuilderViewSync({
+    mode: viewMode,
+    listModeValue: 'list',
+    onReturnToList: () => setViewMode('list'),
+    onOpenFromUrl: (docId) => openSavedRecord(docId, true, false),
+    canOpenFromUrl: Boolean(activeTab),
+  });
+
+  const isGujaratiForm =
+    activeTab?.key === MARRIAGE_TAB_KEY || activeTab?.key === PROPERTY_TAX_TAB_KEY;
+  const displayText = (val) => (isGujaratiForm && val ? ensureUnicode(val) : val);
+
+  const filteredRecords = useMemo(() => {
+    return savedRecords.filter((item) => {
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase();
+      return (
+        (displayText(item.title) || '').toLowerCase().includes(q) ||
+        (displayText(item.clientName) || '').toLowerCase().includes(q) ||
+        (item.zone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [savedRecords, listSearch, isGujaratiForm]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredRecords.length,
+    isLoading: drawerLoading,
+    setPage,
+  });
 
   const deleteSavedRecord = async (id) => {
     if (!activeTab) return;
@@ -533,22 +578,9 @@ export default function FormBuilderPage() {
   const currentRecord = records[activeTab.key];
 
   if (viewMode === 'list') {
-    const isGujaratiForm =
-      activeTab.key === MARRIAGE_TAB_KEY || activeTab.key === PROPERTY_TAX_TAB_KEY;
-    const displayText = (val) => (isGujaratiForm && val ? ensureUnicode(val) : val);
     const unicodeCellStyle = isGujaratiForm
       ? { fontFamily: "'Anek Gujarati', 'Noto Sans Gujarati', system-ui, sans-serif" }
       : undefined;
-
-    const filteredRecords = savedRecords.filter((item) => {
-      if (!listSearch.trim()) return true;
-      const q = listSearch.toLowerCase();
-      return (
-        (displayText(item.title) || '').toLowerCase().includes(q) ||
-        (displayText(item.clientName) || '').toLowerCase().includes(q) ||
-        (item.zone || '').toLowerCase().includes(q)
-      );
-    });
 
     const columns = [
       {
@@ -678,7 +710,7 @@ export default function FormBuilderPage() {
                 <TransliterateInput
                   placeholder={`Search ${activeTab.label} (English / Gujarati)...`}
                   value={listSearch}
-                  onChange={(val) => setListSearch(val)}
+                  onChange={(val) => setListSearch(val, { replace: true })}
                   style={{
                     height: 32,
                     fontSize: 14,
@@ -690,7 +722,7 @@ export default function FormBuilderPage() {
                   <button
                     type="button"
                     aria-label="Clear search"
-                    onClick={() => setListSearch('')}
+                    onClick={() => setListSearch('', { replace: true })}
                     style={{
                       position: 'absolute',
                       right: 8,
@@ -715,7 +747,7 @@ export default function FormBuilderPage() {
                 placeholder={`Search ${activeTab.label} records...`}
                 prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
                 value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
+                onChange={(e) => setListSearch(e.target.value, { replace: true })}
                 allowClear
                 style={{ width: 320, padding: '4px 12px' }}
               />
@@ -736,7 +768,7 @@ export default function FormBuilderPage() {
             rowKey="id"
             loading={drawerLoading}
             scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
+            pagination={getPaginationProps({ showSizeChanger: false })}
             locale={{
               emptyText: `No saved ${activeTab.label} forms yet. Click "Add New ${activeTab.label}" to create one.`,
             }}

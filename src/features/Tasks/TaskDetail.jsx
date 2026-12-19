@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Card, Typography, Button, Tag, Space, Modal, message, Row, Col, Alert, Form, DatePicker, Dropdown } from 'antd';
 import { ArrowLeft, CheckCircle, RefreshCw, NotebookText, User, Bookmark, Calendar, Edit, Hash, ChevronDown } from 'lucide-react';
 import { useTask, useMarkTaskDone, useReopenTask, useUpdateTaskStatus } from '../../hooks/useTasks';
 import useAuthStore from '../../store/authStore';
+import { getNavigationState, resolveBackUrl } from '../../utils/tableQueryHelpers';
 import EditableTransactionTable from './EditableTransactionTable';
 import EditTaskModal from './EditTaskModal';
 import { DetailSkeleton } from '../../components/skeletons';
@@ -15,6 +16,7 @@ const { Title, Text } = Typography;
 export default function TaskDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuthStore();
 
   const { data: task, isLoading } = useTask(id);
@@ -143,7 +145,7 @@ export default function TaskDetail() {
           <Button
             type="text"
             icon={<ArrowLeft size={18} />}
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(resolveBackUrl(location, '/app/tasks'))}
           />
           <div style={{ width: 44, height: 44, borderRadius: '12px', backgroundColor: '#e0e7ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4f46e5' }}>
             <NotebookText size={20} />
@@ -236,7 +238,7 @@ export default function TaskDetail() {
             <div>
               <Text type="secondary" style={{ fontSize: 11, display: 'block', marginBottom: 2, fontWeight: 500 }}>Client</Text>
               {task.client?.id ? (
-                <a onClick={() => navigate(`/app/clients/${task.client.id}`)} style={{ fontSize: 13, fontWeight: 600, color: '#4f46e5' }}>
+                <a onClick={() => navigate(`/app/clients/${task.client.id}`, { state: getNavigationState(location) })} style={{ fontSize: 13, fontWeight: 600, color: '#4f46e5' }}>
                   {task.client.name}
                 </a>
               ) : (

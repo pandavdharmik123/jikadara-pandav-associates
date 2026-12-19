@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import useTableQueryState, { useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
+import { resolveBackUrl } from '../../utils/tableQueryHelpers';
 import {
   Button,
   Card,
@@ -51,21 +53,62 @@ const { RangePicker } = DatePicker;
 export default function KhatabookUserDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const printRef = useRef(null);
+
+  const {
+    page,
+    pageSize,
+    search,
+    sortBy,
+    sortOrder,
+    filters,
+    setPage,
+    setSearch,
+    setFilters,
+    setFilter,
+    handleAntdTableChange,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultSortBy: 'expenseDate',
+    defaultSortOrder: 'desc',
+    defaultFilters: {
+      startDate: '',
+      endDate: '',
+      month: '',
+      year: '',
+      tab: 'entries',
+    },
+  });
+
+  const [searchInput, setSearchInput, debouncedSearch] = useDebouncedSearchParam(search, setSearch, 300);
+
+  const dateRange = useMemo(() => {
+    if (filters.startDate && filters.endDate) {
+      const s = dayjs(filters.startDate);
+      const e = dayjs(filters.endDate);
+      if (s.isValid() && e.isValid()) return [s, e];
+    }
+    return null;
+  }, [filters.startDate, filters.endDate]);
+
+  const monthFilter = useMemo(() => {
+    if (!filters.month) return null;
+    const m = dayjs(filters.month, 'YYYY-MM');
+    return m.isValid() ? m : null;
+  }, [filters.month]);
+
+  const yearFilter = useMemo(() => {
+    if (!filters.year) return null;
+    const y = dayjs(filters.year, 'YYYY');
+    return y.isValid() ? y : null;
+  }, [filters.year]);
 
   const [kbUser, setKbUser] = useState(null);
   const [entries, setEntries] = useState([]);
   const [filteredSummary, setFilteredSummary] = useState({ totalEntries: 0, totalAmount: 0 });
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 10, total: 0 });
+  const [totalEntries, setTotalEntries] = useState(0);
   const [loading, setLoading] = useState(false);
-
-  // Filters & sorting
-  const [search, setSearch] = useState('');
-  const [dateRange, setDateRange] = useState(null);
-  const [monthFilter, setMonthFilter] = useState(null);
-  const [yearFilter, setYearFilter] = useState(null);
-  const [sortBy, setSortBy] = useState('expenseDate');
-  const [sortOrder, setSortOrder] = useState('desc');
 
   // Edit entry modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -80,19 +123,19 @@ export default function KhatabookUserDetailPage() {
   const [form] = Form.useForm();
 
   const fetchEntries = useCallback(
-    async (page = pagination.page, pageSize = pagination.pageSize) => {
+    async (targetPage = page, targetPageSize = pageSize) => {
       if (!id) return;
       setLoading(true);
       setPaymentsLoading(true);
       try {
         const params = {
-          page,
-          pageSize,
+          page: targetPage,
+          pageSize: targetPageSize,
           sortBy,
           sortOrder,
         };
         const payParams = { page: 1, pageSize: 200 };
-        if (search.trim()) params.search = search.trim();
+        if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
         if (dateRange && dateRange[0] && dateRange[1]) {
           params.startDate = dateRange[0].format('YYYY-MM-DD');
           params.endDate = dateRange[1].format('YYYY-MM-DD');
@@ -114,7 +157,7 @@ export default function KhatabookUserDetailPage() {
         ]);
         setKbUser(res.user);
         setEntries(res.entries || []);
-        setPagination(res.pagination || { page, pageSize, total: 0 });
+        setTotalEntries(res.pagination?.total ?? 0);
         setFilteredSummary(res.filteredSummary || { totalEntries: 0, totalAmount: 0 });
         setPayments(payRes.payments || []);
       } catch (err) {
@@ -124,13 +167,20 @@ export default function KhatabookUserDetailPage() {
         setPaymentsLoading(false);
       }
     },
-    [id, search, dateRange, monthFilter, yearFilter, sortBy, sortOrder, pagination.page, pagination.pageSize]
+    [id, debouncedSearch, dateRange, monthFilter, yearFilter, sortBy, sortOrder, page, pageSize]
   );
 
   useEffect(() => {
-    fetchEntries(1, pagination.pageSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, search, dateRange, monthFilter, yearFilter, sortBy, sortOrder]);
+    fetchEntries(page, pageSize);
+  }, [fetchEntries, page, pageSize]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: totalEntries,
+    isLoading: loading,
+    setPage,
+  });
 
   const openEditModal = async (entry) => {
     setEditingEntry(entry);
@@ -155,7 +205,7 @@ export default function KhatabookUserDetailPage() {
       await updateKhatabookEntry(editingEntry.id, values);
       message.success('Khatabook entry updated');
       setEditModalOpen(false);
-      fetchEntries(pagination.page, pagination.pageSize);
+      fetchEntries(page, pageSize);
     } catch (err) {
       if (err?.errorFields) return;
       message.error(err?.response?.data?.error || 'Failed to update entry');
@@ -168,7 +218,7 @@ export default function KhatabookUserDetailPage() {
     try {
       await deleteKhatabookEntry(entry.id);
       message.success('Entry removed from Khatabook (original expense untouched)');
-      fetchEntries(pagination.page, pagination.pageSize);
+      fetchEntries(page, pageSize);
     } catch (err) {
       message.error(err?.response?.data?.error || 'Failed to remove entry');
     }
@@ -343,7 +393,10 @@ export default function KhatabookUserDetailPage() {
         }}
       >
         <Space size={10}>
-          <Button icon={<ArrowLeft size={14} />} onClick={() => navigate('/app/khatabook')}>
+          <Button
+            icon={<ArrowLeft size={14} />}
+            onClick={() => navigate(resolveBackUrl(location, '/app/khatabook', { backParam: 'from' }))}
+          >
             Back
           </Button>
           <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
@@ -490,19 +543,19 @@ export default function KhatabookUserDetailPage() {
               <Input
                 placeholder="Search description..."
                 prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
                 allowClear
                 style={{ width: 240, padding: '4px 12px' }}
               />
               <RangePicker
                 value={dateRange}
                 onChange={(val) => {
-                  setDateRange(val);
-                  if (val) {
-                    setMonthFilter(null);
-                    setYearFilter(null);
-                  }
+                  setFilters({
+                    startDate: val?.[0] ? val[0].format('YYYY-MM-DD') : '',
+                    endDate: val?.[1] ? val[1].format('YYYY-MM-DD') : '',
+                    ...(val ? { month: '', year: '' } : {}),
+                  });
                 }}
                 format="DD/MM/YYYY"
                 allowClear
@@ -512,11 +565,10 @@ export default function KhatabookUserDetailPage() {
                 placeholder="Monthly filter"
                 value={monthFilter}
                 onChange={(val) => {
-                  setMonthFilter(val);
-                  if (val) {
-                    setDateRange(null);
-                    setYearFilter(null);
-                  }
+                  setFilters({
+                    month: val ? val.format('YYYY-MM') : '',
+                    ...(val ? { startDate: '', endDate: '', year: '' } : {}),
+                  });
                 }}
                 format="MMM YYYY"
                 allowClear
@@ -526,11 +578,10 @@ export default function KhatabookUserDetailPage() {
                 placeholder="Yearly filter"
                 value={yearFilter}
                 onChange={(val) => {
-                  setYearFilter(val);
-                  if (val) {
-                    setDateRange(null);
-                    setMonthFilter(null);
-                  }
+                  setFilters({
+                    year: val ? val.format('YYYY') : '',
+                    ...(val ? { startDate: '', endDate: '', month: '' } : {}),
+                  });
                 }}
                 allowClear
               />
@@ -538,7 +589,7 @@ export default function KhatabookUserDetailPage() {
 
             <Button
               icon={<RefreshCw size={14} />}
-              onClick={() => fetchEntries(pagination.page, pagination.pageSize)}
+              onClick={() => fetchEntries(page, pageSize)}
               loading={loading}
             >
               Refresh
@@ -546,11 +597,13 @@ export default function KhatabookUserDetailPage() {
           </div>
 
           <Tabs
+            activeKey={filters.tab || 'entries'}
+            onChange={(nextTab) => setFilter('tab', nextTab, { resetPage: false })}
             tabBarStyle={{ paddingInline: 16, marginBottom: 0, background: '#f8fafc' }}
             items={[
               {
                 key: 'entries',
-                label: `Assigned Expenses (${pagination.total})`,
+                label: `Assigned Expenses (${totalEntries})`,
                 children: (
                   <Table
                     className="modern-dashboard-table form-builder-list-table"
@@ -558,19 +611,11 @@ export default function KhatabookUserDetailPage() {
                     dataSource={loading ? [] : entries}
                     rowKey="id"
                     scroll={{ x: true, y: 'calc(100vh - 380px)' }}
-                    onChange={(pag, _filters, sorter) => {
-                      const nextSortBy = sorter?.field === 'amount' ? 'amount' : 'expenseDate';
-                      const nextSortOrder = sorter?.order === 'ascend' ? 'asc' : 'desc';
-                      if (sorter?.field) {
-                        setSortBy(nextSortBy);
-                        setSortOrder(nextSortOrder);
-                      }
-                      fetchEntries(pag.current || 1, pag.pageSize || 10);
-                    }}
+                    onChange={handleAntdTableChange}
                     pagination={{
-                      current: pagination.page,
-                      pageSize: pagination.pageSize,
-                      total: pagination.total,
+                      current: page,
+                      pageSize,
+                      total: totalEntries,
                       showSizeChanger: true,
                       pageSizeOptions: ['10', '20', '50', '100'],
                     }}
@@ -659,7 +704,7 @@ export default function KhatabookUserDetailPage() {
                               onConfirm={async () => {
                                 await deleteKhatabookPayment(record.id);
                                 message.success('Payment deleted');
-                                fetchEntries(pagination.page, pagination.pageSize);
+                                fetchEntries(page, pageSize);
                               }}
                             >
                               <Tooltip title="Delete Payment">
@@ -684,7 +729,7 @@ export default function KhatabookUserDetailPage() {
         user={kbUser}
         editingPayment={editingPayment}
         onClose={() => setPaymentModalOpen(false)}
-        onSaved={() => fetchEntries(pagination.page, pagination.pageSize)}
+        onSaved={() => fetchEntries(page, pageSize)}
       />
 
       {/* Edit Entry / Notes Modal */}

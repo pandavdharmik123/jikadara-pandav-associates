@@ -20,6 +20,8 @@ import { getExpenseAssignmentsBatch } from '../../services/khatabook';
 import dayjs from 'dayjs';
 import { formatCurrency } from '../../utils/currency';
 import { toISTDateString } from '../../utils/istDate';
+import useTableQueryState from '../../hooks/useTableQueryState';
+import { parsePositiveInt } from '../../utils/tableQueryHelpers';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -40,9 +42,18 @@ export default function ExpenseReport() {
   const currentYear = dayjs().year();
   const currentMonth = dayjs().month() + 1; // 1-12
 
-  const [reportType, setReportType] = useState('MONTHLY'); // MONTHLY or YEARLY
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const { filters, setFilter } = useTableQueryState({
+    defaultFilters: {
+      reportType: 'MONTHLY',
+      year: String(currentYear),
+      month: String(currentMonth),
+    },
+    resetPageOnFilterChange: false,
+  });
+
+  const reportType = filters.reportType === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
+  const selectedYear = parsePositiveInt(filters.year, currentYear, { min: 1990, max: 2100 });
+  const selectedMonth = parsePositiveInt(filters.month, currentMonth, { min: 1, max: 12 });
 
   // Income Modal State
   const [isIncomeModalVisible, setIsIncomeModalVisible] = useState(false);
@@ -616,7 +627,7 @@ export default function ExpenseReport() {
           <Select
             aria-label="Report type"
             value={reportType}
-            onChange={setReportType}
+            onChange={(val) => setFilter('reportType', val)}
             size="middle"
             style={{ width: 120 }}
             variant="filled"
@@ -629,7 +640,7 @@ export default function ExpenseReport() {
             <Select
               aria-label="Report month"
               value={selectedMonth}
-              onChange={setSelectedMonth}
+              onChange={(val) => setFilter('month', String(val))}
               size="middle"
               style={{ width: 120 }}
               variant="filled"
@@ -645,7 +656,7 @@ export default function ExpenseReport() {
               aria-label="Report year"
               picker="year"
               value={dayjs().year(selectedYear)}
-              onChange={(date) => setSelectedYear(date ? date.year() : currentYear)}
+              onChange={(date) => setFilter('year', String(date ? date.year() : currentYear))}
               size="middle"
               style={{ width: 100 }}
               allowClear={false}
