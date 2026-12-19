@@ -4,6 +4,8 @@ import JSZip from 'jszip';
 import { DOMParser } from '@xmldom/xmldom';
 import {
   MOE_FACILITY_OPTIONS,
+  buildSanctionRefNo,
+  getFacilityByName,
   getSanctionRefByFacilityName,
 } from '../config/moeFacilities.js';
 import { generateMoeDocx } from '../services/moeDocxEngine.js';
@@ -286,4 +288,99 @@ test('generateMoeDocx preserves backward compatibility with legacy flat schedule
   const sl2Text = getCellText(Array.from(rows[6].childNodes).filter((n) => n.nodeType === 1 && n.localName === 'tc')[2]);
   assert.ok(sl1Text.includes('PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27'));
   assert.ok(sl2Text.includes('IN_LNPINS_FLOATING_BRE/FINNONE_31957425/ADAJAN ASC-/26-27'));
+});
+
+test('buildSanctionRefNo handles segmented edits and propagates custom sanctionRefNo into Schedule III DOCX', async () => {
+  const ph = getFacilityByName('POWER HOME BRE');
+  assert.ok(ph);
+  assert.equal(
+    buildSanctionRefNo({
+      sanctionCode: ph.sanctionCode,
+      sanctionNumberPrefix: ph.sanctionNumberPrefix,
+      sanctionNumber: '99887766',
+      sanctionBranch: ph.sanctionBranch,
+      yearSeparator: ph.yearSeparator,
+      sanctionYear: '27-28',
+    }),
+    'PH_PSL_FLOATING_BRE/99887766/RAC-ADAJAN ASC/ 27-28'
+  );
+
+  const ins = getFacilityByName('INSURANCE LOAN');
+  assert.ok(ins);
+  const editedInsRef = buildSanctionRefNo({
+    sanctionCode: ins.sanctionCode,
+    sanctionNumberPrefix: ins.sanctionNumberPrefix,
+    sanctionNumber: '55443322',
+    sanctionBranch: ins.sanctionBranch,
+    yearSeparator: ins.yearSeparator,
+    sanctionYear: '27-28',
+  });
+  assert.equal(
+    editedInsRef,
+    'IN_LNPINS_FLOATING_BRE/FINNONE_55443322/ADAJAN ASC-/27-28'
+  );
+
+  const customFormData = {
+    schedule1: {
+      depositPlace: 'SURAT',
+      depositDate: '2026-12-19',
+      bankName: 'Axis Bank Limited',
+      bankBranchAddress: 'Adajan, Surat',
+      authorizedOfficerName: 'Mr. Test Officer',
+      authorizedOfficerDesignation: 'Manager',
+    },
+    schedule2: {
+      securityProviders: [{ id: 'sp-1', fullName: 'Test Owner', age: 'Adult', residentialAddress: 'Surat' }],
+    },
+    schedule3: {
+      borrowers: [{ id: 'br-1', fullName: 'Test Borrower', age: 'Adult', residentialAddress: 'Surat' }],
+      facilityAgreements: [
+        {
+          id: 'fa-1',
+          facilityId: 'fac-1',
+          facilityName: 'INSURANCE LOAN',
+          executionPlace: 'VESU',
+          executionDate: '2026-12-10',
+          sanctionRefNo: editedInsRef,
+        },
+      ],
+      sanctionLetters: [
+        {
+          id: 'sl-1',
+          facilityId: 'fac-1',
+          associatedFacility: 'INSURANCE LOAN',
+          sanctionDate: '2026-12-09',
+          sanctionRefNo: editedInsRef,
+        },
+      ],
+      facilities: [
+        {
+          id: 'fac-1',
+          facilityName: 'INSURANCE LOAN',
+          sanctionRefNo: editedInsRef,
+          facilityAmount: '75000',
+        },
+      ],
+    },
+    schedule4: { titleDocuments: [] },
+    schedule5: { properties: [{ boundaries: { east: 'A', west: 'B', north: 'C', south: 'D' } }] },
+    schedule6: { hasExistingCharges: 'NIL', existingCharges: [] },
+  };
+
+  const docxBuffer = await generateMoeDocx(customFormData);
+  const zip = await JSZip.loadAsync(docxBuffer);
+  const docXml = await zip.file('word/document.xml').async('string');
+  const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+  const tables = Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'));
+  const sch3Table = tables.find((t) => {
+    const firstRow = Array.from(t.childNodes).find((n) => n.nodeType === 1 && n.localName === 'tr');
+    const txt = firstRow ? getCellText(firstRow) : '';
+    return txt.includes('S.No.') && txt.includes('Terms');
+  });
+  const rows = Array.from(sch3Table.childNodes).filter((n) => n.nodeType === 1 && n.localName === 'tr');
+
+  const slRow = rows.find((tr) => getCellText(tr).includes('Sanction Letter details'));
+  assert.ok(slRow, 'Schedule III should include a Sanction Letter details row');
+  const slText = getCellText(Array.from(slRow.childNodes).filter((n) => n.nodeType === 1 && n.localName === 'tc')[2]);
+  assert.ok(slText.includes('IN_LNPINS_FLOATING_BRE/FINNONE_55443322/ADAJAN ASC-/27-28'));
 });

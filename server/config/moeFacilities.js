@@ -7,31 +7,67 @@ export const MOE_FACILITY_OPTIONS = [
   {
     id: 'power-home-bre',
     facilityName: 'POWER HOME BRE',
+    sanctionCode: 'PH_PSL_FLOATING_BRE',
+    sanctionNumberPrefix: '',
+    sanctionNumber: '31589475',
+    sanctionBranch: 'RAC-ADAJAN ASC',
+    yearSeparator: '/ ',
+    sanctionYear: '26-27',
     sanctionRefNo: 'PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27',
   },
   {
     id: 'insurance-loan',
     facilityName: 'INSURANCE LOAN',
+    sanctionCode: 'IN_LNPINS_FLOATING_BRE',
+    sanctionNumberPrefix: 'FINNONE_',
+    sanctionNumber: '31957425',
+    sanctionBranch: 'ADAJAN ASC-',
+    yearSeparator: '/',
+    sanctionYear: '26-27',
     sanctionRefNo: 'IN_LNPINS_FLOATING_BRE/FINNONE_31957425/ADAJAN ASC-/26-27',
   },
   {
     id: 'power-home-vanilla-bre',
     facilityName: 'POWER HOME VANILLA BRE',
+    sanctionCode: 'PH_LNPHG_FLOATING_BRE',
+    sanctionNumberPrefix: '',
+    sanctionNumber: '16999900',
+    sanctionBranch: 'RAC-SURAT RAC',
+    yearSeparator: '/ ',
+    sanctionYear: '26-27',
     sanctionRefNo: 'PH_LNPHG_FLOATING_BRE/16999900/RAC-SURAT RAC/ 26-27',
   },
   {
     id: 'asset-power-asha-bre',
     facilityName: 'ASSET POWER ASHA BRE',
+    sanctionCode: 'PC_LNPCP_ASHA_BRE',
+    sanctionNumberPrefix: '',
+    sanctionNumber: '31892988',
+    sanctionBranch: 'RAC-ADAJAN ASC',
+    yearSeparator: '/ ',
+    sanctionYear: '26-27',
     sanctionRefNo: 'PC_LNPCP_ASHA_BRE/31892988/RAC-ADAJAN ASC/ 26-27',
   },
   {
     id: 'asset-power-bre',
     facilityName: 'ASSET POWER BRE',
+    sanctionCode: 'LP_LNLAP_BRE',
+    sanctionNumberPrefix: '',
+    sanctionNumber: '32083889',
+    sanctionBranch: 'RAC-ADAJAN ASC',
+    yearSeparator: '/ ',
+    sanctionYear: '26-27',
     sanctionRefNo: 'LP_LNLAP_BRE/32083889/RAC-ADAJAN ASC/ 26-27',
   },
   {
     id: 'power-home-staf-bre',
     facilityName: 'POWER HOME STAF BRE',
+    sanctionCode: 'PH_FIXED_STAF_BRE',
+    sanctionNumberPrefix: '',
+    sanctionNumber: '31484577',
+    sanctionBranch: 'ADAJAN ASC-',
+    yearSeparator: '/',
+    sanctionYear: '26-27',
     sanctionRefNo: 'PH_FIXED_STAF_BRE/31484577/ADAJAN ASC-/26-27',
   },
 ];
@@ -56,6 +92,20 @@ export function getFacilityBySanctionRef(ref) {
 
 export function getSanctionRefByFacilityName(name) {
   return getFacilityByName(name)?.sanctionRefNo || '';
+}
+
+export function buildSanctionRefNo(parts = {}) {
+  const code = String(parts.sanctionCode || '').trim();
+  const numPrefix = String(parts.sanctionNumberPrefix || '');
+  const num = String(parts.sanctionNumber || '').trim();
+  const branch = String(parts.sanctionBranch || '').trim();
+  const year = String(parts.sanctionYear || '').trim();
+  const sep = parts.yearSeparator ?? '/ ';
+
+  if (!code && !num && !branch && !year) return '';
+  const middle = `${numPrefix}${num}`;
+  const base = [code, middle, branch].join('/');
+  return year ? `${base}${sep}${year}` : base;
 }
 
 /**

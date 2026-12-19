@@ -66,10 +66,12 @@ import {
 } from './utils/moeHelpers';
 import {
   buildFacilitySelectOptions,
-  createSynchronizedFacilityBundle,
+  buildSanctionRefNo,
+  createUnifiedFacilityItem,
   getDropdownValueForFacility,
-  getFacilityByName,
   normalizeSchedule3Data,
+  parseSanctionRefParts,
+  syncSchedule3FromFacilities,
 } from './constants/moeFacilities';
 import MoePreviewPane from './components/MoePreviewPane';
 import MoeSavedDrawer from './components/MoeSavedDrawer';
@@ -404,94 +406,82 @@ export default function MortgageFilingPage({ currentAccentColor }) {
     }));
   };
 
-  const handleAddSynchronizedFacility = (initialFacilityName = '') => {
+  const handleAddFacility = (initialFacilityName = '') => {
     updateForm((prev) => {
       const place = prev?.schedule1?.depositPlace || 'SURAT';
       const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
-      const { facility, agreement, sanctionLetter } = createSynchronizedFacilityBundle(initialFacilityName, place);
+      const newFacility = createUnifiedFacilityItem(initialFacilityName, place);
       return {
         ...prev,
-        schedule3: {
-          ...s3Prev,
-          facilities: [...s3Prev.facilities, facility],
-          facilityAgreements: [...s3Prev.facilityAgreements, agreement],
-          sanctionLetters: [...s3Prev.sanctionLetters, sanctionLetter],
-        },
+        schedule3: syncSchedule3FromFacilities(s3Prev, [...s3Prev.facilities, newFacility], place),
       };
     });
   };
 
-  const handleRemoveSynchronizedFacility = (facilityId) => {
+  const handleRemoveFacility = (facilityId) => {
     updateForm((prev) => {
       const place = prev?.schedule1?.depositPlace || 'SURAT';
       const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
       if (s3Prev.facilities.length <= 1) return prev;
+      const nextFacilities = s3Prev.facilities.filter((f) => f.id !== facilityId);
       return {
         ...prev,
-        schedule3: {
-          ...s3Prev,
-          facilities: s3Prev.facilities.filter((f) => f.id !== facilityId),
-          facilityAgreements: s3Prev.facilityAgreements.filter((fa) => fa.facilityId !== facilityId),
-          sanctionLetters: s3Prev.sanctionLetters.filter((sl) => sl.facilityId !== facilityId),
-        },
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
       };
     });
   };
 
-  const handleSelectFacilityOption = (facilityId, selectedVal, option) => {
+  const handleSelectFacilityType = (facilityId, _selectedVal, option) => {
     const resolvedName = option?.facilityName || '';
-    const resolvedRef = option?.sanctionRefNo || '';
+    const refParts = parseSanctionRefParts('', resolvedName);
     updateForm((prev) => {
       const place = prev?.schedule1?.depositPlace || 'SURAT';
       const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
-
-      const facilities = s3Prev.facilities.map((fac) =>
+      const nextFacilities = s3Prev.facilities.map((fac) =>
         fac.id === facilityId
           ? {
               ...fac,
               facilityName: resolvedName,
-              sanctionRefNo: resolvedRef,
-              associatedSanctionLetter: resolvedRef,
+              ...refParts,
+              associatedSanctionLetter: refParts.sanctionRefNo,
             }
           : fac
       );
+      return {
+        ...prev,
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
+      };
+    });
+  };
 
-      const facilityAgreements = s3Prev.facilityAgreements.map((fa) => {
-        if (fa.facilityId !== facilityId) return fa;
-        const prevName = fa.facilityName;
-        return {
-          ...fa,
-          facilityName: resolvedName,
-          sanctionRefNo: resolvedRef,
-          details: (fa.details || []).map((det) => ({
-            ...det,
-            facilityName: !det.facilityName || det.facilityName === prevName ? resolvedName : det.facilityName,
-          })),
-        };
-      });
+  const handleUpdateFacilityField = (facilityId, patch) => {
+    const sanctionPartKeys = ['sanctionCode', 'sanctionNumberPrefix', 'sanctionNumber', 'sanctionBranch', 'yearSeparator', 'sanctionYear'];
+    const touchesSanctionPart = sanctionPartKeys.some((k) => Object.prototype.hasOwnProperty.call(patch, k));
 
-      const sanctionLetters = s3Prev.sanctionLetters.map((sl) => {
-        if (sl.facilityId !== facilityId) return sl;
-        const prevRef = sl.sanctionRefNo;
-        return {
-          ...sl,
-          associatedFacility: resolvedName,
-          sanctionRefNo: resolvedRef,
-          details: (sl.details || []).map((det) => ({
-            ...det,
-            sanctionRefNo: !det.sanctionRefNo || det.sanctionRefNo === prevRef ? resolvedRef : det.sanctionRefNo,
-          })),
-        };
+    updateForm((prev) => {
+      const place = prev?.schedule1?.depositPlace || 'SURAT';
+      const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
+      const nextFacilities = s3Prev.facilities.map((fac) => {
+        if (fac.id !== facilityId) return fac;
+        const hasStructuredParts = fac.sanctionCode !== undefined || fac.sanctionYear !== undefined;
+        const baseFac = hasStructuredParts
+          ? fac
+          : { ...fac, ...parseSanctionRefParts(fac.sanctionRefNo || '', fac.facilityName || '') };
+        const merged = { ...baseFac, ...patch };
+
+        if (touchesSanctionPart) {
+          const rebuilt = buildSanctionRefNo(merged);
+          merged.sanctionRefNo = rebuilt;
+          merged.associatedSanctionLetter = rebuilt;
+        } else if (Object.prototype.hasOwnProperty.call(patch, 'sanctionRefNo')) {
+          merged.associatedSanctionLetter = merged.sanctionRefNo || '';
+        }
+        return merged;
       });
 
       return {
         ...prev,
-        schedule3: {
-          ...s3Prev,
-          facilities,
-          facilityAgreements,
-          sanctionLetters,
-        },
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
       };
     });
   };
@@ -860,8 +850,6 @@ export default function MortgageFilingPage({ currentAccentColor }) {
 
       case 'schedule3': {
         const borrowers = s3.borrowers || [];
-        const agreements = s3.facilityAgreements || [];
-        const letters = s3.sanctionLetters || [];
         const facilities = s3.facilities || [];
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -907,260 +895,138 @@ export default function MortgageFilingPage({ currentAccentColor }) {
               Add Borrower
             </Button>
 
-            <div className="moe-subhead">B. Facility Agreements ({agreements.length})</div>
-            {agreements.map((fa, idx) => {
-              const firstDet = (Array.isArray(fa.details) && fa.details[0]) || fa;
-              const linkedFacId = fa.facilityId || facilities[idx]?.id;
-              const executionDateVal = firstDet.executionDate ?? fa.executionDate ?? '';
-              const executionPlaceVal = firstDet.executionPlace ?? fa.executionPlace ?? '';
-              const customDescVal = firstDet.agreementDescription ?? fa.agreementDescription ?? '';
-
-              const updateAgreementFields = (patch) => {
-                const next = agreements.map((item) => {
-                  if (item.id !== fa.id) return item;
-                  const currentDetails = Array.isArray(item.details) && item.details.length > 0
-                    ? item.details
-                    : [{ id: `${item.id}-d1`, facilityName: item.facilityName || '' }];
-                  const updatedDetails = currentDetails.map((row, rIdx) =>
-                    rIdx === 0 ? { ...row, ...patch } : row
-                  );
-                  return {
-                    ...item,
-                    ...patch,
-                    details: updatedDetails,
-                  };
-                });
-                updateSchedule('schedule3', { facilityAgreements: next });
-              };
-
-              return (
-                <Card
-                  key={fa.id || idx}
-                  size="small"
-                  className="moe-subcard"
-                  title={`Facility Agreement #${idx + 1}`}
-                  extra={
-                    facilities.length > 1 && (
-                      <Button
-                        size="small"
-                        danger
-                        icon={<Trash2 size={12} />}
-                        onClick={() => handleRemoveSynchronizedFacility(linkedFacId)}
-                        title="Remove facility and linked records"
-                      />
-                    )
-                  }
-                >
-                  <Row gutter={[12, 10]}>
-                    <Col xs={24} sm={12}>
-                      <Field label="Facility Name" required>
-                        <Select
-                          showSearch
-                          optionFilterProp="label"
-                          placeholder="Select Facility Name"
-                          style={{ width: '100%' }}
-                          value={getDropdownValueForFacility(fa.facilityName, fa.sanctionRefNo)}
-                          options={buildFacilitySelectOptions(fa.facilityName)}
-                          onChange={(val, option) => handleSelectFacilityOption(linkedFacId, val, option)}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Execution Date">
-                        <DatePicker
-                          format="DD/MM/YYYY"
-                          style={{ width: '100%' }}
-                          value={toDateVal(executionDateVal)}
-                          onChange={(d) => updateAgreementFields({ executionDate: fromDateVal(d) })}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Execution Place">
-                        <Input
-                          value={executionPlaceVal}
-                          onChange={(e) => updateAgreementFields({ executionPlace: e.target.value })}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Custom Description (Optional)">
-                        <Input
-                          value={customDescVal}
-                          placeholder="Auto-generated if blank"
-                          onChange={(e) => updateAgreementFields({ agreementDescription: e.target.value })}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24}>
-                      <Field label="Sanction Reference Number (Auto)">
-                        <Input
-                          value={fa.sanctionRefNo || ''}
-                          readOnly
-                          placeholder="Select Facility Name to auto-populate"
-                          style={{ background: '#f8fafc', color: '#334155', fontWeight: 600 }}
-                        />
-                      </Field>
-                    </Col>
-                  </Row>
-                </Card>
-              );
-            })}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => handleAddSynchronizedFacility('')}>
-              Add Facility Agreement
-            </Button>
-
-            <div className="moe-subhead">C. Sanction Letters ({letters.length})</div>
-            {letters.map((sl, idx) => {
-              const firstDet = (Array.isArray(sl.details) && sl.details[0]) || sl;
-              const linkedFacId = sl.facilityId || facilities[idx]?.id;
-              const sanctionDateVal = firstDet.sanctionDate ?? sl.sanctionDate ?? '';
-              const sanctionRefVal = firstDet.sanctionRefNo || sl.sanctionRefNo || '';
-              const additionalDetailsVal = firstDet.additionalDetails ?? sl.additionalDetails ?? '';
-
-              const updateLetterFields = (patch) => {
-                const next = letters.map((item) => {
-                  if (item.id !== sl.id) return item;
-                  const currentDetails = Array.isArray(item.details) && item.details.length > 0
-                    ? item.details
-                    : [{ id: `${item.id}-d1`, sanctionRefNo: item.sanctionRefNo || '' }];
-                  const updatedDetails = currentDetails.map((row, rIdx) =>
-                    rIdx === 0 ? { ...row, ...patch } : row
-                  );
-                  return {
-                    ...item,
-                    ...patch,
-                    details: updatedDetails,
-                  };
-                });
-                updateSchedule('schedule3', { sanctionLetters: next });
-              };
-
-              return (
-                <Card
-                  key={sl.id || idx}
-                  size="small"
-                  className="moe-subcard"
-                  title={`Sanction Letter #${idx + 1}`}
-                  extra={
-                    facilities.length > 1 && (
-                      <Button
-                        size="small"
-                        danger
-                        icon={<Trash2 size={12} />}
-                        onClick={() => handleRemoveSynchronizedFacility(linkedFacId)}
-                        title="Remove facility and linked records"
-                      />
-                    )
-                  }
-                >
-                  <Row gutter={[12, 10]}>
-                    <Col xs={24} sm={12}>
-                      <Field label="Facility Name">
-                        <Select
-                          showSearch
-                          optionFilterProp="label"
-                          placeholder="Select Facility Name"
-                          style={{ width: '100%' }}
-                          value={getDropdownValueForFacility(sl.associatedFacility, sanctionRefVal)}
-                          options={buildFacilitySelectOptions(sl.associatedFacility)}
-                          onChange={(val, option) => handleSelectFacilityOption(linkedFacId, val, option)}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Sanction Letter Date">
-                        <DatePicker
-                          format="DD/MM/YYYY"
-                          style={{ width: '100%' }}
-                          value={toDateVal(sanctionDateVal)}
-                          onChange={(d) => updateLetterFields({ sanctionDate: fromDateVal(d) })}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Sanction Reference Number (Auto)">
-                        <Input
-                          value={sanctionRefVal}
-                          readOnly
-                          placeholder="Auto-populated from Facility Name"
-                          style={{ background: '#f8fafc', color: '#334155', fontWeight: 600 }}
-                        />
-                      </Field>
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Field label="Additional Details (Optional)">
-                        <Input
-                          value={additionalDetailsVal}
-                          placeholder="Optional remarks"
-                          onChange={(e) => updateLetterFields({ additionalDetails: e.target.value })}
-                        />
-                      </Field>
-                    </Col>
-                  </Row>
-                </Card>
-              );
-            })}
-
-            <div className="moe-subhead">D. Financial Facilities (Auto-Calculated Total) ({facilities.length})</div>
+            <div className="moe-subhead">B. Facilities (Agreement, Sanction &amp; Amount) ({facilities.length})</div>
             {facilities.map((fac, idx) => {
-              const resolvedRef = fac.sanctionRefNo || getFacilityByName(fac.facilityName)?.sanctionRefNo || '';
+              const hasStructuredParts = fac.sanctionCode !== undefined || fac.sanctionYear !== undefined;
+              const refParts = hasStructuredParts
+                ? {
+                    sanctionCode: fac.sanctionCode || '',
+                    sanctionNumberPrefix: fac.sanctionNumberPrefix || '',
+                    sanctionNumber: fac.sanctionNumber || '',
+                    sanctionBranch: fac.sanctionBranch || '',
+                    yearSeparator: fac.yearSeparator || '/',
+                    sanctionYear: fac.sanctionYear || '',
+                    sanctionRefNo: fac.sanctionRefNo || buildSanctionRefNo(fac),
+                  }
+                : parseSanctionRefParts(fac.sanctionRefNo || '', fac.facilityName || '');
+              const assembledSanctionNo = buildSanctionRefNo(refParts) || refParts.sanctionRefNo || '';
+
               return (
                 <Card
                   key={fac.id || idx}
                   size="small"
                   className="moe-subcard"
-                  title={`Facility #${idx + 1}`}
+                  title={`Facility #${idx + 1}${fac.facilityName ? ` — ${fac.facilityName}` : ''}`}
                   extra={
                     facilities.length > 1 && (
                       <Button
                         size="small"
                         danger
                         icon={<Trash2 size={12} />}
-                        onClick={() => handleRemoveSynchronizedFacility(fac.id)}
+                        onClick={() => handleRemoveFacility(fac.id)}
+                        title="Remove facility"
                       />
                     )
                   }
                 >
                   <Row gutter={[12, 10]}>
                     <Col xs={24} sm={12}>
-                      <Field label="Facility Name" required>
+                      <Field label="Facility Agreement Type" required>
                         <Select
                           showSearch
                           optionFilterProp="label"
-                          placeholder="Select Facility Name"
+                          placeholder="Select Facility Agreement Type"
                           style={{ width: '100%' }}
-                          value={getDropdownValueForFacility(fac.facilityName, resolvedRef)}
+                          value={getDropdownValueForFacility(fac.facilityName, assembledSanctionNo)}
                           options={buildFacilitySelectOptions(fac.facilityName)}
-                          onChange={(val, option) => handleSelectFacilityOption(fac.id, val, option)}
+                          onChange={(val, option) => handleSelectFacilityType(fac.id, val, option)}
                         />
                       </Field>
                     </Col>
                     <Col xs={24} sm={12}>
-                      <Field label="Facility Amount (₹)" required>
-                        <InputNumber
+                      <Field label="Facility Agreement Date">
+                        <DatePicker
+                          format="DD/MM/YYYY"
                           style={{ width: '100%' }}
-                          min={0}
-                          value={fac.facilityAmount ? Number(fac.facilityAmount) : null}
-                          onChange={(v) => {
-                            const next = facilities.map((item) =>
-                              item.id === fac.id
-                                ? { ...item, facilityAmount: v !== null ? String(v) : '' }
-                                : item
-                            );
-                            updateSchedule('schedule3', { facilities: next });
-                          }}
+                          value={toDateVal(fac.executionDate)}
+                          onChange={(d) => handleUpdateFacilityField(fac.id, { executionDate: fromDateVal(d) })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Facility Agreement Place">
+                        <Input
+                          value={fac.executionPlace || ''}
+                          placeholder="e.g. SURAT"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { executionPlace: e.target.value })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Date">
+                        <DatePicker
+                          format="DD/MM/YYYY"
+                          style={{ width: '100%' }}
+                          value={toDateVal(fac.sanctionDate)}
+                          onChange={(d) => handleUpdateFacilityField(fac.id, { sanctionDate: fromDateVal(d) })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Year">
+                        <Input
+                          value={refParts.sanctionYear}
+                          placeholder="e.g. 26-27 or 27-28"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionYear: e.target.value })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Amount (₹)" required>
+                        <Input
+                          value={fac.facilityAmount || ''}
+                          placeholder="e.g. 1455000"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { facilityAmount: e.target.value })}
                         />
                       </Field>
                     </Col>
                     <Col xs={24}>
-                      <Field label="Sanction Reference Number (Auto)">
-                        <Input
-                          value={resolvedRef}
-                          readOnly
-                          placeholder="Auto-populated from Facility Name"
-                          style={{ background: '#f8fafc', color: '#334155', fontWeight: 600 }}
-                        />
+                      <Field label="Sanction No. (Editable segments separated by /)">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Input
+                            value={refParts.sanctionCode}
+                            placeholder="Scheme Code"
+                            style={{ flex: '1.4 1 150px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionCode: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            addonBefore={refParts.sanctionNumberPrefix || undefined}
+                            value={refParts.sanctionNumber}
+                            placeholder="Number"
+                            style={{ flex: '1.1 1 140px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionNumber: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            value={refParts.sanctionBranch}
+                            placeholder="Branch / RAC"
+                            style={{ flex: '1.2 1 140px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionBranch: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            value={refParts.sanctionYear}
+                            placeholder="26-27"
+                            style={{ flex: '0.6 1 82px', minWidth: 78 }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionYear: e.target.value })}
+                          />
+                        </div>
+                        {assembledSanctionNo && (
+                          <Text type="secondary" style={{ fontSize: 11.5, marginTop: 4, display: 'block' }}>
+                            Assembled Sanction No.: <strong style={{ color: '#334155' }}>{assembledSanctionNo}</strong>
+                          </Text>
+                        )}
                       </Field>
                     </Col>
                     <Col xs={24}>
@@ -1172,8 +1038,8 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                 </Card>
               );
             })}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => handleAddSynchronizedFacility('')}>
-              Add Financial Facility
+            <Button type="dashed" icon={<Plus size={14} />} onClick={() => handleAddFacility('')}>
+              Add Facility
             </Button>
 
             <div style={{ padding: '10px 14px', background: '#eef2ff', borderRadius: 10, border: '1px solid #c7d2fe' }}>
@@ -1184,7 +1050,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
               <Text type="secondary" style={{ fontSize: 12 }}>({numberToIndianRupeesWords(totalFacilityAmount)})</Text>
             </div>
 
-            <div className="moe-subhead">E. Authorizations &amp; Ranking</div>
+            <div className="moe-subhead">C. Authorizations &amp; Ranking</div>
             <Row gutter={[12, 10]}>
               <Col xs={24} sm={12}>
                 <Field label="Authorizations / Clearances Applicable?">
