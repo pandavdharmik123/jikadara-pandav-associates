@@ -3,6 +3,13 @@
  * Completely independent from Surfacy Case Filing.
  */
 
+import {
+  MOE_FACILITY_OPTIONS,
+  getSanctionRefByFacilityName,
+} from './moeFacilities.js';
+
+export { MOE_FACILITY_OPTIONS };
+
 const ONES = [
   '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
   'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
@@ -276,30 +283,55 @@ export function createEmptyMoeFormData(bankDefaults = MOE_AXIS_DEFAULT_BANK) {
       facilityAgreements: [
         {
           id: 'fa-1',
+          facilityId: 'fac-1',
           facilityName: 'POWER HOME BRE',
+          sanctionRefNo: getSanctionRefByFacilityName('POWER HOME BRE'),
+          groupDescription: '',
           agreementType: 'Facility Agreement',
           executionDate: '',
           executionPlace: bankDefaults.defaultPlace || 'SURAT',
           borrowerReferences: 'the Borrower and the Bank',
-          agreementDescription: '',
+          details: [
+            {
+              id: 'fad-1',
+              facilityName: 'POWER HOME BRE',
+              agreementType: 'Facility Agreement',
+              executionDate: '',
+              executionPlace: bankDefaults.defaultPlace || 'SURAT',
+              borrowerReferences: 'the Borrower and the Bank',
+              agreementDescription: '',
+            },
+          ],
         },
       ],
       sanctionLetters: [
         {
           id: 'sl-1',
+          facilityId: 'fac-1',
           sanctionDate: '',
-          sanctionRefNo: '',
+          sanctionRefNo: getSanctionRefByFacilityName('POWER HOME BRE'),
           bankName: bankDefaults.bankName || 'Axis Bank',
           associatedFacility: 'POWER HOME BRE',
+          groupDescription: '',
           additionalDetails: '',
+          details: [
+            {
+              id: 'sld-1',
+              sanctionDate: '',
+              sanctionRefNo: getSanctionRefByFacilityName('POWER HOME BRE'),
+              additionalDetails: '',
+              customDescription: '',
+            },
+          ],
         },
       ],
       facilities: [
         {
           id: 'fac-1',
           facilityName: 'POWER HOME BRE',
+          sanctionRefNo: getSanctionRefByFacilityName('POWER HOME BRE'),
           facilityAmount: '',
-          associatedSanctionLetter: '',
+          associatedSanctionLetter: getSanctionRefByFacilityName('POWER HOME BRE'),
         },
       ],
       authorizationsApplicable: 'No',
