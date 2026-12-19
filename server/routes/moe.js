@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js';
 import requireAuth from '../middleware/requireAuth.js';
 import {
   REGISTERED_MOE_AXIS_TEMPLATE,
+  MOE_FACILITY_OPTIONS,
   createEmptyMoeFormData,
 } from '../config/moeTemplates.js';
 import { validateMoeFormData } from '../services/moeValidation.js';
@@ -110,6 +111,7 @@ router.get('/templates', requireAuth, async (req, res) => {
     res.json({
       success: true,
       templates,
+      facilityOptions: MOE_FACILITY_OPTIONS,
       defaultFormData: createEmptyMoeFormData(templates[0]?.bankDefaults),
       pdfConverterAvailable,
     });

@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Typography, Button, Table, Space, Card, Modal, message, Tag, Select, Grid, Avatar, Tooltip, Dropdown } from 'antd';
 import { Plus, Edit, Trash2, NotebookText, Eye, RotateCcw, ChevronDown } from 'lucide-react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useTasks, useDeleteTask, useUpdateTaskStatus } from '../../hooks/useTasks';
 import { useClients } from '../../hooks/useClients';
 import { useDocumentTypes } from '../../hooks/useDocumentTypes';
 import useAuthStore from '../../store/authStore';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
+import { buildDetailUrl, getNavigationState } from '../../utils/tableQueryHelpers';
 import AddTaskModal from './AddTaskModal';
 import EditTaskModal from './EditTaskModal';
 import { TableLoadingSkeleton } from '../../components/skeletons';
@@ -15,16 +17,35 @@ import dayjs from 'dayjs';
 const { Title } = Typography;
 
 export default function TaskList() {
-  const [statusFilter, setStatusFilter] = useState('');
-  const [clientFilter, setClientFilter] = useState('');
-  const [docTypeFilter, setDocTypeFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
-
   const navigate = useNavigate();
   const location = useLocation();
+  const [, setSearchParams] = useSearchParams();
   const { activeFinancialYear } = useAuthStore();
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
+
+  const {
+    page,
+    pageSize,
+    filters,
+    setPage,
+    setFilter,
+    resetAll,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: {
+      status: '',
+      clientId: '',
+      docType: '',
+      month: '',
+    },
+  });
+
+  const statusFilter = filters.status;
+  const clientFilter = filters.clientId;
+  const docTypeFilter = filters.docType;
+  const monthFilter = filters.month;
 
   // Check if we came here from ClientDetail with a pre-selected client
   const searchParams = new URLSearchParams(location.search);
@@ -60,10 +81,17 @@ export default function TaskList() {
 
   useEffect(() => {
     if (initialAddClient) {
-      // Clean up URL without reloading page
-      navigate('/app/tasks', { replace: true });
+      // Remove only addClient while preserving existing pagination/filter query params
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('addClient');
+          return next;
+        },
+        { replace: true }
+      );
     }
-  }, [initialAddClient, navigate]);
+  }, [initialAddClient, setSearchParams]);
 
   const { data: clients, isLoading: clientsLoading } = useClients();
   const { data: documentTypes, isLoading: docTypesLoading } = useDocumentTypes();
@@ -162,11 +190,22 @@ export default function TaskList() {
 
   const hasActiveFilters = Boolean(statusFilter || clientFilter || docTypeFilter || monthFilter);
 
+  useClampTablePage({
+    page,
+    pageSize,
+    total: displayTasks.length,
+    isLoading,
+    setPage,
+  });
+
   const handleResetFilters = () => {
-    setStatusFilter('');
-    setClientFilter('');
-    setDocTypeFilter('');
-    setMonthFilter('');
+    resetAll();
+  };
+
+  const openTaskDetail = (taskId) => {
+    navigate(buildDetailUrl(`/app/tasks/${taskId}`, location.search, { stripParams: ['addClient'] }), {
+      state: getNavigationState(location),
+    });
   };
 
   const handleDelete = (id) => {
@@ -204,7 +243,7 @@ export default function TaskList() {
         <Space size="small" style={{ maxWidth: '100%', overflow: 'hidden' }}>
           <NotebookText size={16} style={{ color: '#64748b', flexShrink: 0 }} />
           <a
-            onClick={() => navigate(`/app/tasks/${record.id}`)}
+            onClick={() => openTaskDetail(record.id)}
             style={{
               fontWeight: 600,
               color: '#0f172a',
@@ -244,7 +283,7 @@ export default function TaskList() {
             </Avatar>
             {record.client?.id ? (
               <a
-                onClick={() => navigate(`/app/clients/${record.client.id}`)}
+                onClick={() => navigate(`/app/clients/${record.client.id}`, { state: getNavigationState(location) })}
                 style={{
                   fontWeight: 600,
                   color: '#4f46e5',
@@ -393,7 +432,7 @@ export default function TaskList() {
           <Button
             type="text"
             icon={<Eye size={16} />}
-            onClick={() => navigate(`/app/tasks/${record.id}`)}
+            onClick={() => openTaskDetail(record.id)}
             title="View Details"
           />
           <Button
@@ -443,7 +482,7 @@ export default function TaskList() {
             placeholder="Filter by Month"
             allowClear
             value={monthFilter || undefined}
-            onChange={(val) => setMonthFilter(val || '')}
+            onChange={(val) => setFilter('month', val || '')}
             options={monthOptions}
             style={{ width: isMobile ? '100%' : 160 }}
             className="modern-select"
@@ -455,7 +494,7 @@ export default function TaskList() {
             showSearch
             optionFilterProp="label"
             value={clientFilter || undefined}
-            onChange={(val) => setClientFilter(val || '')}
+            onChange={(val) => setFilter('clientId', val || '')}
             options={clientOptions}
             loading={clientsLoading}
             style={{ width: isMobile ? '100%' : 200 }}
@@ -468,7 +507,7 @@ export default function TaskList() {
             showSearch
             optionFilterProp="label"
             value={docTypeFilter || undefined}
-            onChange={(val) => setDocTypeFilter(val || '')}
+            onChange={(val) => setFilter('docType', val || '')}
             options={docTypeOptions}
             loading={docTypesLoading}
             style={{ width: isMobile ? '100%' : 190 }}
@@ -479,7 +518,7 @@ export default function TaskList() {
             placeholder="Filter by Status"
             allowClear
             value={statusFilter || undefined}
-            onChange={(val) => setStatusFilter(val || '')}
+            onChange={(val) => setFilter('status', val || '')}
             options={[
               { label: 'Active', value: 'ACTIVE' },
               { label: 'In Progress', value: 'IN_PROGRESS' },
@@ -519,7 +558,7 @@ export default function TaskList() {
           rowKey="id"
           tableLayout="fixed"
           loading={false}
-          pagination={{ pageSize: 10 }}
+          pagination={getPaginationProps({ showSizeChanger: true })}
           scroll={{ x: 1435, y: 'calc(100vh - 259px)' }}
           size="small"
           locale={{

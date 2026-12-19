@@ -1,30 +1,54 @@
 import React, { useState } from 'react';
 import { Typography, Input, Button, Table, Space, Card, Modal, message, Avatar, Grid, Tag } from 'antd';
 import { Plus, Search, Edit, Trash2, Eye, FolderOpen } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useClients, useDeleteClient } from '../../hooks/useClients';
 import useAuthStore from '../../store/authStore';
 import AddClientModal from './AddClientModal';
 import EditClientModal from './EditClientModal';
-import useDebounce from '../../hooks/useDebounce';
+import useTableQueryState, { useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
+import { buildDetailUrl, getNavigationState } from '../../utils/tableQueryHelpers';
 import { TableLoadingSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
 
 const { Title, Text } = Typography;
 
 export default function ClientList() {
-  const [searchText, setSearchText] = useState('');
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, activeFinancialYear } = useAuthStore();
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
 
-  const debouncedSearchText = useDebounce(searchText, 500);
+  const {
+    page,
+    pageSize,
+    search,
+    setPage,
+    setSearch,
+    getPaginationProps,
+  } = useTableQueryState({ defaultPageSize: 10 });
+
+  const [searchInput, setSearchInput, debouncedSearchText] = useDebouncedSearchParam(search, setSearch, 500);
   const { data: clients, isLoading } = useClients(debouncedSearchText, activeFinancialYear?.startDate, activeFinancialYear?.endDate);
   const deleteClientMutation = useDeleteClient();
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: clients?.length,
+    isLoading,
+    setPage,
+  });
+
+  const openClientDetail = (clientId) => {
+    navigate(buildDetailUrl(`/app/clients/${clientId}`, location.search), {
+      state: getNavigationState(location),
+    });
+  };
 
   const handleDelete = (id) => {
     Modal.confirm({
@@ -56,7 +80,7 @@ export default function ClientList() {
             <Avatar style={{ backgroundColor: '#e0e7ff', color: '#4f46e5', fontWeight: 600 }}>
               {initials}
             </Avatar>
-            <a onClick={() => navigate(`/app/clients/${record.id}`)} style={{ fontWeight: 600, color: '#4f46e5' }}>
+            <a onClick={() => openClientDetail(record.id)} style={{ fontWeight: 600, color: '#4f46e5' }}>
               {text}
             </a>
           </Space>
@@ -112,7 +136,7 @@ export default function ClientList() {
           <Button
             type="text"
             icon={<Eye size={16} />}
-            onClick={() => navigate(`/app/clients/${record.id}`)}
+            onClick={() => openClientDetail(record.id)}
             title="View Tasks"
           />
           <Button
@@ -165,7 +189,8 @@ export default function ClientList() {
             placeholder="Search by name, mobile..."
             prefix={<Search size={16} style={{ color: 'rgba(0,0,0,.25)' }} />}
             allowClear
-            onChange={(e) => setSearchText(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             style={{ width: isMobile ? '100%' : 300, borderRadius: '8px', backgroundColor: '#f1f5f9', border: 'none', padding: '8px 16px' }}
           />
           <Button
@@ -187,7 +212,7 @@ export default function ClientList() {
           dataSource={isLoading ? [] : clients}
           rowKey="id"
           loading={false}
-          pagination={{ pageSize: 10 }}
+          pagination={getPaginationProps({ showSizeChanger: true })}
           scroll={{ x: 800, y: 'calc(100vh - 296px)' }}
           size="small"
           locale={{

@@ -59,6 +59,7 @@ import {
 } from './surfacyValidation';
 import SurfacyPreviewPane from './components/SurfacyPreviewPane';
 import SurfacyCaseListModal from './components/SurfacyCaseListModal';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
 import './surfacy.css';
 
 const { Title, Text } = Typography;
@@ -92,8 +93,37 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
   const [mode, setMode] = useState('list'); // 'list' | 'builder'
   const [casesList, setCasesList] = useState([]);
   const [listLoading, setListLoading] = useState(false);
-  const [listSearch, setListSearch] = useState('');
-  const [listStatus, setListStatus] = useState('ALL');
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: urlListSearch,
+    filters: listFilters,
+    setPage,
+    setSearch: setUrlListSearch,
+    setFilter: setListFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: { status: 'ALL' },
+  });
+
+  const [listSearchInput, setListSearchInput, listSearch] = useDebouncedSearchParam(
+    urlListSearch,
+    setUrlListSearch,
+    350
+  );
+  const listStatus = listFilters.status || 'ALL';
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: casesList.length,
+    isLoading: listLoading,
+    setPage,
+  });
 
   const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
@@ -230,6 +260,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
   const handleBackToList = () => {
     if (!isDirty) {
       setMode('list');
+      exitBuilderInUrl();
       return;
     }
     Modal.confirm({
@@ -241,6 +272,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
       onOk: () => {
         setIsDirty(false);
         setMode('list');
+        exitBuilderInUrl();
       },
     });
   };
@@ -257,13 +289,14 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
       setIsDirty(false);
       setActivePanels(['court', 'applicant', 'opponents']);
       setMode('builder');
+      enterBuilderInUrl('');
       refreshPreview(res.defaultFormData, activeTemplate?.fileName);
     } catch {
       message.error('Failed to initialize new SARFAESI Case Filing');
     }
   };
 
-  const handleLoadCase = async (id) => {
+  const handleLoadCase = useCallback(async (id, { syncUrl = true } = {}) => {
     try {
       const res = await fetchSurfacyCase(id);
       const f = res.filing;
@@ -277,12 +310,20 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
       setIsDirty(false);
       setActivePanels(['court', 'applicant', 'opponents']);
       setMode('builder');
+      if (syncUrl) enterBuilderInUrl(f.id);
       refreshPreview(f.formData, f.template?.fileName);
       message.success(`Loaded "${f.caseTitle}"`);
     } catch {
       message.error('Failed to load saved filing');
     }
-  };
+  }, [enterBuilderInUrl, refreshPreview]);
+
+  useBuilderViewSync({
+    mode,
+    listModeValue: 'list',
+    onReturnToList: useCallback(() => setMode('list'), []),
+    onOpenFromUrl: useCallback((docId) => handleLoadCase(docId, { syncUrl: false }), [handleLoadCase]),
+  });
 
   const handleSaveCase = async (overrideStatus) => {
     if (!formData) return null;
@@ -1573,14 +1614,14 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             <Input
               placeholder="Search case title, applicant, opponent, court, application no..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-              value={listSearch}
-              onChange={(e) => setListSearch(e.target.value)}
+              value={listSearchInput}
+              onChange={(e) => setListSearchInput(e.target.value)}
               style={{ flex: 1, minWidth: 240, padding: '4px 12px' }}
               allowClear
             />
             <Select
               value={listStatus}
-              onChange={setListStatus}
+              onChange={(val) => setListFilter('status', val || 'ALL')}
               style={{ width: 180 }}
               options={[
                 { value: 'ALL', label: 'All Statuses' },
@@ -1599,7 +1640,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             dataSource={casesList}
             columns={listColumns}
             size="small"
-            pagination={{ pageSize: 10 }}
+            pagination={getPaginationProps({ showSizeChanger: true })}
             scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
           />
         </Card>

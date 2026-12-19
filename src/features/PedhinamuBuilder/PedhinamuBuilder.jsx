@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage } from '../../hooks/useTableQueryState';
 import {
   Button,
   Card,
@@ -138,10 +139,50 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'builder'
   const [savedList, setSavedList] = useState([]);
   const [listLoading, setListLoading] = useState(false);
-  const [listSearch, setListSearch] = useState('');
-  const [listTypeFilter, setListTypeFilter] = useState('ALL');
   const [isDirty, setIsDirty] = useState(false);
   const skipNextDirtyRef = useRef(true);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: listSearch,
+    filters: listFilters,
+    setPage,
+    setSearch: setListSearch,
+    setFilter: setListFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: { type: 'ALL' },
+  });
+  const listTypeFilter = listFilters.type || 'ALL';
+
+  const filteredList = useMemo(() => {
+    return savedList.filter((item) => {
+      if (listTypeFilter !== 'ALL' && item.pedhinamuType !== listTypeFilter) {
+        return false;
+      }
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase();
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.applicantName || '').toLowerCase().includes(q) ||
+        (item.deceasedName || '').toLowerCase().includes(q) ||
+        (item.moje || '').toLowerCase().includes(q) ||
+        (item.taluka || '').toLowerCase().includes(q)
+      );
+    });
+  }, [savedList, listTypeFilter, listSearch]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredList.length,
+    isLoading: listLoading,
+    setPage,
+  });
 
   const fetchSavedPedhinamus = useCallback(async () => {
     setListLoading(true);
@@ -492,18 +533,22 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
     setDraftId(null);
     setIsDirty(false);
     setViewMode('builder');
+    enterBuilderInUrl('');
   };
 
-  const handleEditPedhinamu = async (record) => {
+  const handleEditPedhinamu = useCallback(async (record, { syncUrl = true } = {}) => {
     try {
       let docData = record.documentData;
+      let docTitle = record.title;
       if (!docData) {
         const res = await api.get(`/pedhinamu/${record.id}`);
         docData = res.data?.pedhinamu?.documentData;
+        docTitle = docTitle || res.data?.pedhinamu?.title;
       }
       if (docData) {
-        handleLoadDraft(docData, record.title, record.id);
+        handleLoadDraft(docData, docTitle, record.id);
         setViewMode('builder');
+        if (syncUrl) enterBuilderInUrl(record.id);
       } else {
         message.error('Document data not found');
       }
@@ -511,7 +556,14 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
       console.error(err);
       message.error('Failed to load Pedhinamu');
     }
-  };
+  }, [enterBuilderInUrl]);
+
+  useBuilderViewSync({
+    mode: viewMode,
+    listModeValue: 'list',
+    onReturnToList: useCallback(() => setViewMode('list'), []),
+    onOpenFromUrl: useCallback((docId) => handleEditPedhinamu({ id: docId }, { syncUrl: false }), [handleEditPedhinamu]),
+  });
 
   const handleClonePedhinamu = async (record) => {
     try {
@@ -546,12 +598,14 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
         onOk: () => {
           setIsDirty(false);
           setViewMode('list');
+          exitBuilderInUrl();
           fetchSavedPedhinamus();
         }
       });
       return;
     }
     setViewMode('list');
+    exitBuilderInUrl();
     fetchSavedPedhinamus();
   };
 
@@ -909,21 +963,6 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
     }
   };
   if (viewMode === 'list') {
-    const filteredList = savedList.filter((item) => {
-      if (listTypeFilter !== 'ALL' && item.pedhinamuType !== listTypeFilter) {
-        return false;
-      }
-      if (!listSearch.trim()) return true;
-      const q = listSearch.toLowerCase();
-      return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.applicantName || '').toLowerCase().includes(q) ||
-        (item.deceasedName || '').toLowerCase().includes(q) ||
-        (item.moje || '').toLowerCase().includes(q) ||
-        (item.taluka || '').toLowerCase().includes(q)
-      );
-    });
-
     const columns = [
       {
         title: 'Document Title',
@@ -1074,7 +1113,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
                 <TransliterateInput
                   placeholder="Search (English / Gujarati)..."
                   value={listSearch}
-                  onChange={(val) => setListSearch(val)}
+                  onChange={(val) => setListSearch(val, { replace: true })}
                   style={{
                     height: 32,
                     fontSize: 14,
@@ -1086,7 +1125,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
                   <button
                     type="button"
                     aria-label="Clear search"
-                    onClick={() => setListSearch('')}
+                    onClick={() => setListSearch('', { replace: true })}
                     style={{
                       position: 'absolute',
                       right: 8,
@@ -1108,7 +1147,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
               </div>
               <Select
                 value={listTypeFilter}
-                onChange={setListTypeFilter}
+                onChange={(val) => setListFilter('type', val || 'ALL')}
                 style={{ width: 190 }}
                 options={[
                   { value: 'ALL', label: 'All Types' },
@@ -1133,7 +1172,7 @@ export default function PedhinamuBuilder({ currentAccentColor }) {
             rowKey="id"
             loading={listLoading}
             scroll={{ x: true, y: 'calc(100vh - 320px)' }}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
+            pagination={getPaginationProps({ showSizeChanger: false })}
             locale={{ emptyText: 'No saved Pedhinamu documents yet. Click "Add New Pedhinamu" to start.' }}
           />
         </Card>

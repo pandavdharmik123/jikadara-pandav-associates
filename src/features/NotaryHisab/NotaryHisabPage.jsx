@@ -50,6 +50,7 @@ import NotaryUserStatementModal from './NotaryUserStatementModal';
 import NotaryPdfLayout from './NotaryPdfLayout';
 import EmptyState from '../../components/EmptyState';
 import { TableLoadingSkeleton } from '../../components/skeletons';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 
 const { Title, Text } = Typography;
 
@@ -64,7 +65,28 @@ export default function NotaryHisabPage() {
   const { data: registers = [], isLoading: registersLoading } = useNotaryRegisters();
   const { data: notaryUsers = [] } = useNotaryUsers();
 
-  const [registerId, setRegisterId] = useState(null);
+  const {
+    page,
+    pageSize,
+    search: serialSearch,
+    filters,
+    setPage,
+    setPagination,
+    setSearch,
+    setFilter,
+    resetAll,
+  } = useTableQueryState({
+    defaultPageSize: 20,
+    defaultFilters: {
+      registerId: '',
+      userId: '',
+      status: '',
+    },
+  });
+
+  const registerId = filters.registerId || null;
+  const userFilter = filters.userId || null;
+  const statusFilter = filters.status || null;
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingRegister, setEditingRegister] = useState(null);
   const [statementUser, setStatementUser] = useState(null);
@@ -87,9 +109,6 @@ export default function NotaryHisabPage() {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   // ── Filters ───────────────────────────────────────────────────────────────
-  const [userFilter, setUserFilter] = useState(null);
-  const [statusFilter, setStatusFilter] = useState(null); // assigned | unassigned | all
-  const [serialSearch, setSerialSearch] = useState('');
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
   const [bulkUserId, setBulkUserId] = useState(null);
 
@@ -102,33 +121,17 @@ export default function NotaryHisabPage() {
   const [draftAssignments, setDraftAssignments] = useState({});
   const [savingEdits, setSavingEdits] = useState(false);
 
-  // ── Controlled pagination ─────────────────────────────────────────────────
-  // antd's internal page state stays out of range when filtering, searching or
-  // switching page-size shrinks the dataset — showing a blank table. We own
-  // the state, clamp it to the dataset, and reset to page 1 whenever the
-  // visible dataset changes size.
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-
   const applySerialSearch = (value) => {
-    setSerialSearch(value);
-    setPage(1);
+    setSearch(value, { replace: true });
   };
   const applyUserFilter = (value) => {
-    setUserFilter(value);
-    setPage(1);
+    setFilter('userId', value || '');
   };
   const applyStatusFilter = (value) => {
-    setStatusFilter(value ?? null);
-    setPage(1);
+    setFilter('status', value ?? '');
   };
   const handlePaginationChange = (p, ps) => {
-    if (ps !== pageSize) {
-      setPageSize(ps);
-      setPage(1);
-    } else {
-      setPage(p);
-    }
+    setPagination(p, ps);
   };
 
   // Register switches happen only through explicit actions, so selection and
@@ -136,15 +139,12 @@ export default function NotaryHisabPage() {
   // are also reset — a filter from another month must never silently hide
   // rows (which reads as "filter not working").
   const selectRegister = (id) => {
-    setRegisterId(id);
+    resetAll({ replace: true });
+    setFilter('registerId', id || '', { replace: true });
     setSelectedRowKeys([]);
     setBulkUserId(null);
     setEditMode(false);
     setDraftAssignments({});
-    setPage(1);
-    setSerialSearch('');
-    setUserFilter(null);
-    setStatusFilter(null);
   };
 
   const rate = register ? Number(register.ratePerEntry) : 0;
@@ -182,6 +182,14 @@ export default function NotaryHisabPage() {
   // render an out-of-range (blank) page.
   const totalFiltered = filteredEntries.length;
   const safePage = Math.min(page, Math.max(1, Math.ceil(totalFiltered / pageSize)));
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: totalFiltered,
+    isLoading: registerLoading,
+    setPage,
+  });
 
   const userNameById = useMemo(() => {
     const m = new Map(notaryUsers.map((u) => [u.id, u]));

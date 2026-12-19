@@ -64,9 +64,15 @@ export function validateMoeFormData(formData = {}) {
   }
   const depD = s1.depositDate ? dayjs(s1.depositDate) : null;
   (s3.sanctionLetters || []).forEach((sl, i) => {
-    if (depD && sl.sanctionDate && dayjs(sl.sanctionDate).isAfter(depD, 'day')) {
-      warnings.push({ section: 'schedule3', message: `Sanction Letter #${i + 1} date is after Deposit of Title Deeds date.` });
-    }
+    const details = Array.isArray(sl.details) && sl.details.length > 0 ? sl.details : [sl];
+    details.forEach((det, dIdx) => {
+      if (depD && det.sanctionDate && dayjs(det.sanctionDate).isAfter(depD, 'day')) {
+        warnings.push({
+          section: 'schedule3',
+          message: `Sanction Letter #${i + 1}${details.length > 1 ? ` (Detail #${dIdx + 1})` : ''} date is after Deposit of Title Deeds date.`,
+        });
+      }
+    });
   });
 
   // Schedule IV

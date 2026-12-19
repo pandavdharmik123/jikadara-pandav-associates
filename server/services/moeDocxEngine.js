@@ -10,6 +10,12 @@ import {
   formatIndianAmount,
   numberToIndianRupeesWords,
 } from '../config/moeTemplates.js';
+import {
+  getFacilityByName,
+  getSanctionRefByFacilityName,
+  normalizeFacilityAgreementGroup,
+  normalizeSanctionLetterGroup,
+} from '../config/moeFacilities.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -151,6 +157,70 @@ function getTableRows(tblNode) {
     if (ch.nodeType === 1 && ch.localName === 'tr') rows.push(ch);
   }
   return rows;
+}
+
+function getOrCreateFirstChild(doc, parentNode, tagName, localName) {
+  for (let i = 0; i < parentNode.childNodes.length; i += 1) {
+    const ch = parentNode.childNodes[i];
+    if (ch.nodeType === 1 && ch.localName === localName) return ch;
+  }
+  const el = doc.createElementNS(W_NS, tagName);
+  if (parentNode.firstChild) parentNode.insertBefore(el, parentNode.firstChild);
+  else parentNode.appendChild(el);
+  return el;
+}
+
+function setCellVerticalMerge(doc, tcNode, mode) {
+  if (!tcNode) return;
+  const tcPr = getOrCreateFirstChild(doc, tcNode, 'w:tcPr', 'tcPr');
+  const existing = Array.from(tcPr.childNodes).filter(
+    (ch) => ch.nodeType === 1 && ch.localName === 'vMerge'
+  );
+  for (const node of existing) tcPr.removeChild(node);
+
+  if (mode === 'restart' || mode === 'continue') {
+    const vMerge = doc.createElementNS(W_NS, 'w:vMerge');
+    if (mode === 'restart') {
+      vMerge.setAttribute('w:val', 'restart');
+    }
+    tcPr.appendChild(vMerge);
+  }
+}
+
+function stripCellNumbering(tcNode) {
+  if (!tcNode) return;
+  const numPrs = Array.from(tcNode.getElementsByTagNameNS(W_NS, 'numPr'));
+  for (const numPr of numPrs) {
+    numPr.parentNode?.removeChild(numPr);
+  }
+}
+
+function ensureRowCantSplit(doc, trNode) {
+  if (!trNode) return;
+  const trPr = getOrCreateFirstChild(doc, trNode, 'w:trPr', 'trPr');
+  const hasCantSplit = Array.from(trPr.childNodes).some(
+    (ch) => ch.nodeType === 1 && ch.localName === 'cantSplit'
+  );
+  if (!hasCantSplit) {
+    trPr.appendChild(doc.createElementNS(W_NS, 'w:cantSplit'));
+  }
+}
+
+function setRowKeepNext(doc, trNode) {
+  if (!trNode) return;
+  const cells = getRowCells(trNode);
+  for (const cell of cells) {
+    const ps = Array.from(cell.childNodes).filter((c) => c.nodeType === 1 && c.localName === 'p');
+    const lastP = ps[ps.length - 1];
+    if (!lastP) continue;
+    const pPr = getOrCreateFirstChild(doc, lastP, 'w:pPr', 'pPr');
+    const hasKeepNext = Array.from(pPr.childNodes).some(
+      (ch) => ch.nodeType === 1 && ch.localName === 'keepNext'
+    );
+    if (!hasKeepNext) {
+      pPr.appendChild(doc.createElementNS(W_NS, 'w:keepNext'));
+    }
+  }
 }
 
 function formatPartyLines(parties = [], { includeBusinessAddress = false, businessAddress = '' } = {}) {
@@ -368,39 +438,108 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         setCellParagraphLines(doc, getRowCells(rows[2])[2], formatPartyLines(borrowers, { includeBusinessAddress: true, businessAddress: bizAddr }));
       }
 
-      // Dynamic Facility Agreement rows (template rows 3 & 4 -> anchor at row 5)
-      const faTplRow = rows[3].cloneNode(true);
+      // Dynamic Facility Agreement rows (template rows 3 [restart] & 4 [continue] -> anchor at row 5)
+      const faRestartTpl = rows[3].cloneNode(true);
+      const faContinueTpl = rows[4].cloneNode(true);
       const slAnchor = rows[5];
       tbl.removeChild(rows[3]);
       tbl.removeChild(rows[4]);
-      const faList = facilityAgreements.length ? facilityAgreements : [{}];
-      faList.forEach((fa, idx) => {
-        const r = faTplRow.cloneNode(true);
-        const cells = getRowCells(r);
-        if (idx > 0) setCellParagraphLines(doc, cells[1], ['']);
-        const d = fa.executionDate ? dayjs(fa.executionDate) : null;
-        const dateDesc = d && d.isValid() ? `the ${d.format('DD')} day of ${d.format('MMMM, YYYY')}` : 'the ____ day of ________, ____';
-        const autoDesc = `The ${(fa.facilityName || 'FACILITY').trim()} ${(fa.agreementType || 'Facility Agreement').trim()} executed on ${dateDesc} at ${(fa.executionPlace || depositPlace).trim()}, by and among ${(fa.borrowerReferences || 'the Borrower and the Bank').trim()}.`;
-        setCellParagraphLines(doc, cells[2], [(fa.agreementDescription || '').trim() || autoDesc]);
-        tbl.insertBefore(r, slAnchor);
+
+      const faGroups = (facilityAgreements.length ? facilityAgreements : [{}]).map((fa, idx) =>
+        normalizeFacilityAgreementGroup(fa, idx, depositPlace)
+      );
+
+      let isFirstFaSectionRow = true;
+      const flatFaDetails = [];
+      faGroups.forEach((faGroup) => {
+        const details = faGroup.details.length ? faGroup.details : [{}];
+        details.forEach((det) => {
+          flatFaDetails.push({ faGroup, det });
+        });
       });
 
-      // Dynamic Sanction Letter rows (template rows 5 & 6 -> anchor at row 7)
-      const slTplRow = rows[5].cloneNode(true);
+      flatFaDetails.forEach(({ faGroup, det }, rowIdx) => {
+        const r = (isFirstFaSectionRow ? faRestartTpl : faContinueTpl).cloneNode(true);
+        const cells = getRowCells(r);
+
+        if (isFirstFaSectionRow) {
+          setCellVerticalMerge(doc, cells[0], 'restart');
+          setCellVerticalMerge(doc, cells[1], 'restart');
+          setCellParagraphLines(doc, cells[1], ['Description of the Facility Agreement(s)']);
+        } else {
+          setCellVerticalMerge(doc, cells[0], 'continue');
+          stripCellNumbering(cells[0]);
+          setCellVerticalMerge(doc, cells[1], 'continue');
+          setCellParagraphLines(doc, cells[1], ['']);
+        }
+
+        const d = det.executionDate ? dayjs(det.executionDate) : null;
+        const dateDesc = d && d.isValid()
+          ? `the ${d.format('DD')} day of ${d.format('MMMM, YYYY')}`
+          : 'the ____ day of ________, ____';
+        const facLabel = (det.facilityName || faGroup.facilityName || 'FACILITY').trim();
+        const autoDesc = `The ${facLabel} ${(det.agreementType || 'Facility Agreement').trim()} executed on ${dateDesc} at ${(det.executionPlace || depositPlace).trim()}, by and among ${(det.borrowerReferences || 'the Borrower and the Bank').trim()}.`;
+        setCellParagraphLines(doc, cells[2], [(det.agreementDescription || '').trim() || autoDesc]);
+
+        ensureRowCantSplit(doc, r);
+        if (rowIdx < flatFaDetails.length - 1 && flatFaDetails.length <= 8) {
+          setRowKeepNext(doc, r);
+        }
+
+        tbl.insertBefore(r, slAnchor);
+        isFirstFaSectionRow = false;
+      });
+
+      // Dynamic Sanction Letter rows (template rows 5 [restart] & 6 [continue] -> anchor at row 7)
+      const slRestartTpl = rows[5].cloneNode(true);
+      const slContinueTpl = rows[6].cloneNode(true);
       const facHeaderAnchor = rows[7];
       tbl.removeChild(rows[5]);
       tbl.removeChild(rows[6]);
-      const slList = sanctionLetters.length ? sanctionLetters : [{}];
-      slList.forEach((sl, idx) => {
-        const r = slTplRow.cloneNode(true);
+
+      const slGroups = (sanctionLetters.length ? sanctionLetters : [{}]).map((sl, idx) =>
+        normalizeSanctionLetterGroup(sl, idx)
+      );
+
+      let isFirstSlSectionRow = true;
+      const flatSlDetails = [];
+      slGroups.forEach((slGroup) => {
+        const details = slGroup.details.length ? slGroup.details : [{}];
+        details.forEach((det) => {
+          flatSlDetails.push({ slGroup, det });
+        });
+      });
+
+      flatSlDetails.forEach(({ slGroup, det }, rowIdx) => {
+        const r = (isFirstSlSectionRow ? slRestartTpl : slContinueTpl).cloneNode(true);
         const cells = getRowCells(r);
-        if (idx > 0) setCellParagraphLines(doc, cells[1], ['']);
-        const dStr = sl.sanctionDate ? dayjs(sl.sanctionDate).format('DD MMMM YYYY') : '________';
-        const refStr = (sl.sanctionRefNo || '________').trim();
-        const extra = sl.additionalDetails ? ` ${sl.additionalDetails.trim()}` : '';
-        const slDesc = `The Sanction Letter issued to the Borrower on the ${dStr} Sanction Ref No. ${refStr} by the bank.${extra}`;
+
+        if (isFirstSlSectionRow) {
+          setCellVerticalMerge(doc, cells[0], 'restart');
+          setCellVerticalMerge(doc, cells[1], 'restart');
+          setCellParagraphLines(doc, cells[1], ['Sanction Letter details']);
+        } else {
+          setCellVerticalMerge(doc, cells[0], 'continue');
+          stripCellNumbering(cells[0]);
+          setCellVerticalMerge(doc, cells[1], 'continue');
+          setCellParagraphLines(doc, cells[1], ['']);
+        }
+
+        const dStr = det.sanctionDate ? dayjs(det.sanctionDate).format('DD MMMM YYYY') : '________';
+        const mappedRef = getSanctionRefByFacilityName(slGroup.associatedFacility);
+        const refStr = (det.sanctionRefNo || slGroup.sanctionRefNo || mappedRef || '________').trim();
+        const extra = det.additionalDetails ? ` ${det.additionalDetails.trim()}` : '';
+        const slDesc = (det.customDescription || '').trim() ||
+          `The Sanction Letter issued to the Borrower on the ${dStr} Sanction Ref No. ${refStr} by the bank.${extra}`;
         setCellParagraphLines(doc, cells[2], [slDesc]);
+
+        ensureRowCantSplit(doc, r);
+        if (rowIdx < flatSlDetails.length - 1 && flatSlDetails.length <= 8) {
+          setRowKeepNext(doc, r);
+        }
+
         tbl.insertBefore(r, facHeaderAnchor);
+        isFirstSlSectionRow = false;
       });
 
       // Dynamic Financial Facilities rows (template rows 8 & 9 -> anchor at row 10 Total)
@@ -413,10 +552,14 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
       facList.forEach((fac) => {
         const r = facTplRow.cloneNode(true);
         const cells = getRowCells(r);
+        stripCellNumbering(cells[0]);
+        const matched = getFacilityByName(fac.facilityName);
+        const facName = (matched?.facilityName || fac.facilityName || '').trim() || 'Facility';
         const rawAmt = Number(String(fac.facilityAmount || 0).replace(/[^0-9.-]/g, '')) || 0;
         totalAmount += rawAmt;
-        setCellParagraphLines(doc, cells[1], [(fac.facilityName || '').trim() || 'Facility']);
+        setCellParagraphLines(doc, cells[1], [facName]);
         setCellParagraphLines(doc, cells[2], [`${formatIndianAmount(rawAmt)}/- (${numberToIndianRupeesWords(rawAmt)})`]);
+        ensureRowCantSplit(doc, r);
         tbl.insertBefore(r, totalRowAnchor);
       });
 

@@ -9,6 +9,7 @@ import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice } fro
 import InvoicePrintLayout from './InvoicePrintLayout';
 import { TableLoadingSkeleton } from '../../components/skeletons';
 import { prepareSignatureImage, cleanSignatureImage } from '../FormBuilder/utils/panImages';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 
 const SIGNATURE_STORAGE_KEY = 'jp_invoice_authorized_signature';
 
@@ -33,6 +34,14 @@ export default function InvoiceGenerator({ currentAccentColor }) {
 
   const { data: tasks } = useTasks('', 'ACTIVE');
   const { data: invoices, isLoading: invoicesLoading } = useInvoices();
+  const { page, pageSize, setPage, getPaginationProps } = useTableQueryState({ defaultPageSize: 10 });
+  useClampTablePage({
+    page,
+    pageSize,
+    total: invoices?.length,
+    isLoading: invoicesLoading,
+    setPage,
+  });
   const createInvoiceMutation = useCreateInvoice();
   const updateInvoiceMutation = useUpdateInvoice();
   const deleteInvoiceMutation = useDeleteInvoice();
@@ -725,7 +734,7 @@ export default function InvoiceGenerator({ currentAccentColor }) {
               columns={invoiceColumns}
               rowKey="id"
               loading={false}
-              pagination={{ pageSize: 10 }}
+              pagination={getPaginationProps({ showSizeChanger: true })}
               size="small"
               locale={{
                 emptyText: invoicesLoading ? <TableLoadingSkeleton rows={5} columns={5} /> : null,

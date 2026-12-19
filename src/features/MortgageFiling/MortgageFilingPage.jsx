@@ -58,15 +58,25 @@ import {
   downloadMoePdf,
 } from './moeApi';
 import {
-  buildMoePropertyDescription,
   buildTitleDocumentDescription,
   formatIndianAmount,
   numberToIndianRupeesWords,
   validateMoeFormData,
 } from './utils/moeHelpers';
+import LegalTranslateField from '../AITranslator/LegalTranslateField';
+import {
+  buildFacilitySelectOptions,
+  buildSanctionRefNo,
+  createUnifiedFacilityItem,
+  getDropdownValueForFacility,
+  normalizeSchedule3Data,
+  parseSanctionRefParts,
+  syncSchedule3FromFacilities,
+} from './constants/moeFacilities';
 import MoePreviewPane from './components/MoePreviewPane';
 import MoeSavedDrawer from './components/MoeSavedDrawer';
 import MoeTemplateManagerModal from './components/MoeTemplateManagerModal';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
 import './moe.css';
 
 const { Title, Text } = Typography;
@@ -170,9 +180,38 @@ export default function MortgageFilingPage({ currentAccentColor }) {
 
   const [mode, setMode] = useState('dashboard'); // 'dashboard' (saved list) | 'builder'
   const [savedDocs, setSavedDocs] = useState([]);
-  const [listSearch, setListSearch] = useState('');
-  const [listStatus, setListStatus] = useState('ALL');
   const [dashboardLoading, setDashboardLoading] = useState(false);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: urlListSearch,
+    filters: listFilters,
+    setPage,
+    setSearch: setUrlListSearch,
+    setFilter: setListFilter,
+    getPaginationProps,
+  } = useTableQueryState({
+    defaultPageSize: 10,
+    defaultFilters: { status: 'ALL' },
+  });
+
+  const [listSearchInput, setListSearchInput, listSearch] = useDebouncedSearchParam(
+    urlListSearch,
+    setUrlListSearch,
+    350
+  );
+  const listStatus = listFilters.status || 'ALL';
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: savedDocs.length,
+    isLoading: dashboardLoading,
+    setPage,
+  });
 
   const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
@@ -279,6 +318,10 @@ export default function MortgageFilingPage({ currentAccentColor }) {
   const handleCreateNewMoe = () => {
     confirmDiscardIfDirty(() => {
       const fresh = JSON.parse(JSON.stringify(defaultFormData || {}));
+      fresh.schedule3 = normalizeSchedule3Data(
+        fresh.schedule3 || {},
+        fresh.schedule1?.depositPlace || 'SURAT'
+      );
       setActiveDocId(null);
       setDocumentTitle('');
       setStatus('DRAFT');
@@ -287,28 +330,44 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       setIsDirty(false);
       setActivePanels(['schedule1']);
       setMode('builder');
+      enterBuilderInUrl('');
       refreshPreview(fresh, activeTemplate?.fileName);
     });
   };
 
-  const handleOpenDoc = async (id) => {
+  const handleOpenDoc = useCallback(async (id, { syncUrl = true } = {}) => {
     try {
       const res = await fetchMoeDocument(id);
       const d = res.document;
+      const normalizedFormData = {
+        ...(d.formData || {}),
+        schedule3: normalizeSchedule3Data(
+          d.formData?.schedule3 || {},
+          d.formData?.schedule1?.depositPlace || 'SURAT'
+        ),
+      };
       setActiveDocId(d.id);
       setSelectedTemplateId(d.templateId);
       setDocumentTitle(d.documentTitle || '');
       setStatus(d.status || 'DRAFT');
       setHumanVerified(Boolean(d.humanVerified));
-      setFormData(d.formData);
+      setFormData(normalizedFormData);
       setIsDirty(false);
       setActivePanels(['schedule1']);
       setMode('builder');
-      refreshPreview(d.formData, d.template?.fileName);
+      if (syncUrl) enterBuilderInUrl(d.id);
+      refreshPreview(normalizedFormData, d.template?.fileName);
     } catch {
       message.error('Failed to open MOE document');
     }
-  };
+  }, [enterBuilderInUrl, refreshPreview]);
+
+  useBuilderViewSync({
+    mode,
+    listModeValue: 'dashboard',
+    onReturnToList: useCallback(() => setMode('dashboard'), []),
+    onOpenFromUrl: useCallback((docId) => handleOpenDoc(docId, { syncUrl: false }), [handleOpenDoc]),
+  });
 
   const handleSave = async (overrideStatus) => {
     if (!formData) return null;
@@ -386,6 +445,86 @@ export default function MortgageFilingPage({ currentAccentColor }) {
     }));
   };
 
+  const handleAddFacility = (initialFacilityName = '') => {
+    updateForm((prev) => {
+      const place = prev?.schedule1?.depositPlace || 'SURAT';
+      const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
+      const newFacility = createUnifiedFacilityItem(initialFacilityName, place);
+      return {
+        ...prev,
+        schedule3: syncSchedule3FromFacilities(s3Prev, [...s3Prev.facilities, newFacility], place),
+      };
+    });
+  };
+
+  const handleRemoveFacility = (facilityId) => {
+    updateForm((prev) => {
+      const place = prev?.schedule1?.depositPlace || 'SURAT';
+      const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
+      if (s3Prev.facilities.length <= 1) return prev;
+      const nextFacilities = s3Prev.facilities.filter((f) => f.id !== facilityId);
+      return {
+        ...prev,
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
+      };
+    });
+  };
+
+  const handleSelectFacilityType = (facilityId, _selectedVal, option) => {
+    const resolvedName = option?.facilityName || '';
+    const refParts = parseSanctionRefParts('', resolvedName);
+    updateForm((prev) => {
+      const place = prev?.schedule1?.depositPlace || 'SURAT';
+      const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
+      const nextFacilities = s3Prev.facilities.map((fac) =>
+        fac.id === facilityId
+          ? {
+              ...fac,
+              facilityName: resolvedName,
+              ...refParts,
+              associatedSanctionLetter: refParts.sanctionRefNo,
+            }
+          : fac
+      );
+      return {
+        ...prev,
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
+      };
+    });
+  };
+
+  const handleUpdateFacilityField = (facilityId, patch) => {
+    const sanctionPartKeys = ['sanctionCode', 'sanctionNumberPrefix', 'sanctionNumber', 'sanctionBranch', 'yearSeparator', 'sanctionYear'];
+    const touchesSanctionPart = sanctionPartKeys.some((k) => Object.prototype.hasOwnProperty.call(patch, k));
+
+    updateForm((prev) => {
+      const place = prev?.schedule1?.depositPlace || 'SURAT';
+      const s3Prev = normalizeSchedule3Data(prev?.schedule3 || {}, place);
+      const nextFacilities = s3Prev.facilities.map((fac) => {
+        if (fac.id !== facilityId) return fac;
+        const hasStructuredParts = fac.sanctionCode !== undefined || fac.sanctionYear !== undefined;
+        const baseFac = hasStructuredParts
+          ? fac
+          : { ...fac, ...parseSanctionRefParts(fac.sanctionRefNo || '', fac.facilityName || '') };
+        const merged = { ...baseFac, ...patch };
+
+        if (touchesSanctionPart) {
+          const rebuilt = buildSanctionRefNo(merged);
+          merged.sanctionRefNo = rebuilt;
+          merged.associatedSanctionLetter = rebuilt;
+        } else if (Object.prototype.hasOwnProperty.call(patch, 'sanctionRefNo')) {
+          merged.associatedSanctionLetter = merged.sanctionRefNo || '';
+        }
+        return merged;
+      });
+
+      return {
+        ...prev,
+        schedule3: syncSchedule3FromFacilities(s3Prev, nextFacilities, place),
+      };
+    });
+  };
+
   const moveItem = (sectionKey, arrayKey, idx, dir) => {
     updateForm((prev) => {
       const arr = [...(prev[sectionKey]?.[arrayKey] || [])];
@@ -441,14 +580,14 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             <Input
               placeholder="Search title, security provider, borrower, bank..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-              value={listSearch}
-              onChange={(e) => setListSearch(e.target.value)}
+              value={listSearchInput}
+              onChange={(e) => setListSearchInput(e.target.value)}
               style={{ flex: 1, minWidth: 240, padding: '4px 12px' }}
               allowClear
             />
             <Select
               value={listStatus}
-              onChange={setListStatus}
+              onChange={(val) => setListFilter('status', val || 'ALL')}
               style={{ width: 180 }}
               options={[
                 { value: 'ALL', label: 'All Statuses' },
@@ -467,7 +606,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             rowKey="id"
             loading={dashboardLoading}
             dataSource={savedDocs}
-            pagination={{ pageSize: 10 }}
+            pagination={getPaginationProps({ showSizeChanger: true })}
             size="small"
             scroll={{ x: 'max-content', y: 'calc(100vh - 320px)' }}
             locale={{ emptyText: <Empty description="No MOE documents found. Click Add New MOE to create one." /> }}
@@ -750,8 +889,6 @@ export default function MortgageFilingPage({ currentAccentColor }) {
 
       case 'schedule3': {
         const borrowers = s3.borrowers || [];
-        const agreements = s3.facilityAgreements || [];
-        const letters = s3.sanctionLetters || [];
         const facilities = s3.facilities || [];
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -797,58 +934,151 @@ export default function MortgageFilingPage({ currentAccentColor }) {
               Add Borrower
             </Button>
 
-            <div className="moe-subhead">B. Facility Agreements</div>
-            {agreements.map((fa, idx) => (
-              <Card key={fa.id || idx} size="small" className="moe-subcard" title={`Facility Agreement #${idx + 1}`} extra={agreements.length > 1 && <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSchedule('schedule3', { facilityAgreements: agreements.filter((_, i) => i !== idx) })} />}>
-                <Row gutter={[12, 10]}>
-                  <Col xs={24} sm={12}><Field label="Facility Name"><Input value={fa.facilityName} onChange={(e) => { const next = [...agreements]; next[idx] = { ...next[idx], facilityName: e.target.value }; updateSchedule('schedule3', { facilityAgreements: next }); }} /></Field></Col>
-                  <Col xs={24} sm={12}><Field label="Execution Date"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(fa.executionDate)} onChange={(d) => { const next = [...agreements]; next[idx] = { ...next[idx], executionDate: fromDateVal(d) }; updateSchedule('schedule3', { facilityAgreements: next }); }} /></Field></Col>
-                  <Col xs={24} sm={12}><Field label="Execution Place"><Input value={fa.executionPlace} onChange={(e) => { const next = [...agreements]; next[idx] = { ...next[idx], executionPlace: e.target.value }; updateSchedule('schedule3', { facilityAgreements: next }); }} /></Field></Col>
-                  <Col xs={24} sm={12}><Field label="Custom Description (Optional)"><Input value={fa.agreementDescription} placeholder="Auto-generated if blank" onChange={(e) => { const next = [...agreements]; next[idx] = { ...next[idx], agreementDescription: e.target.value }; updateSchedule('schedule3', { facilityAgreements: next }); }} /></Field></Col>
-                </Row>
-              </Card>
-            ))}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => updateSchedule('schedule3', { facilityAgreements: [...agreements, { id: `fa-${Date.now()}`, facilityName: '', agreementType: 'Facility Agreement', executionDate: '', executionPlace: s1.depositPlace || 'SURAT' }] })}>
-              Add Facility Agreement
-            </Button>
+            <div className="moe-subhead">B. Facilities (Agreement, Sanction &amp; Amount) ({facilities.length})</div>
+            {facilities.map((fac, idx) => {
+              const hasStructuredParts = fac.sanctionCode !== undefined || fac.sanctionYear !== undefined;
+              const refParts = hasStructuredParts
+                ? {
+                    sanctionCode: fac.sanctionCode || '',
+                    sanctionNumberPrefix: fac.sanctionNumberPrefix || '',
+                    sanctionNumber: fac.sanctionNumber || '',
+                    sanctionBranch: fac.sanctionBranch || '',
+                    yearSeparator: fac.yearSeparator || '/',
+                    sanctionYear: fac.sanctionYear || '',
+                    sanctionRefNo: fac.sanctionRefNo || buildSanctionRefNo(fac),
+                  }
+                : parseSanctionRefParts(fac.sanctionRefNo || '', fac.facilityName || '');
+              const assembledSanctionNo = buildSanctionRefNo(refParts) || refParts.sanctionRefNo || '';
 
-            <div className="moe-subhead">C. Sanction Letters</div>
-            {letters.map((sl, idx) => (
-              <Card key={sl.id || idx} size="small" className="moe-subcard" title={`Sanction Letter #${idx + 1}`} extra={letters.length > 1 && <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSchedule('schedule3', { sanctionLetters: letters.filter((_, i) => i !== idx) })} />}>
-                <Row gutter={[12, 10]}>
-                  <Col xs={24} sm={12}><Field label="Sanction Letter Date"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(sl.sanctionDate)} onChange={(d) => { const next = [...letters]; next[idx] = { ...next[idx], sanctionDate: fromDateVal(d) }; updateSchedule('schedule3', { sanctionLetters: next }); }} /></Field></Col>
-                  <Col xs={24} sm={12}><Field label="Sanction Reference Number"><Input value={sl.sanctionRefNo} onChange={(e) => { const next = [...letters]; next[idx] = { ...next[idx], sanctionRefNo: e.target.value }; updateSchedule('schedule3', { sanctionLetters: next }); }} /></Field></Col>
-                </Row>
-              </Card>
-            ))}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => updateSchedule('schedule3', { sanctionLetters: [...letters, { id: `sl-${Date.now()}`, sanctionDate: '', sanctionRefNo: '' }] })}>
-              Add Sanction Letter
-            </Button>
-
-            <div className="moe-subhead">D. Financial Facilities (Auto-Calculated Total)</div>
-            {facilities.map((fac, idx) => (
-              <Card key={fac.id || idx} size="small" className="moe-subcard" title={`Facility #${idx + 1}`} extra={facilities.length > 1 && <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSchedule('schedule3', { facilities: facilities.filter((_, i) => i !== idx) })} />}>
-                <Row gutter={[12, 10]}>
-                  <Col xs={24} sm={12}>
-                    <Field label="Facility Name" required>
-                      <Input value={fac.facilityName} onChange={(e) => { const next = [...facilities]; next[idx] = { ...next[idx], facilityName: e.target.value }; updateSchedule('schedule3', { facilities: next }); }} />
-                    </Field>
-                  </Col>
-                  <Col xs={24} sm={12}>
-                    <Field label="Facility Amount (₹)" required>
-                      <InputNumber style={{ width: '100%' }} min={0} value={fac.facilityAmount ? Number(fac.facilityAmount) : null} onChange={(v) => { const next = [...facilities]; next[idx] = { ...next[idx], facilityAmount: v !== null ? String(v) : '' }; updateSchedule('schedule3', { facilities: next }); }} />
-                    </Field>
-                  </Col>
-                  <Col xs={24}>
-                    <Text type="secondary" style={{ fontSize: 11.5 }}>
-                      In Words: <strong>{numberToIndianRupeesWords(fac.facilityAmount)}</strong>
-                    </Text>
-                  </Col>
-                </Row>
-              </Card>
-            ))}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => updateSchedule('schedule3', { facilities: [...facilities, { id: `fac-${Date.now()}`, facilityName: '', facilityAmount: '' }] })}>
-              Add Financial Facility
+              return (
+                <Card
+                  key={fac.id || idx}
+                  size="small"
+                  className="moe-subcard"
+                  title={`Facility #${idx + 1}${fac.facilityName ? ` — ${fac.facilityName}` : ''}`}
+                  extra={
+                    facilities.length > 1 && (
+                      <Button
+                        size="small"
+                        danger
+                        icon={<Trash2 size={12} />}
+                        onClick={() => handleRemoveFacility(fac.id)}
+                        title="Remove facility"
+                      />
+                    )
+                  }
+                >
+                  <Row gutter={[12, 10]}>
+                    <Col xs={24} sm={12}>
+                      <Field label="Facility Agreement Type" required>
+                        <Select
+                          showSearch
+                          optionFilterProp="label"
+                          placeholder="Select Facility Agreement Type"
+                          style={{ width: '100%' }}
+                          value={getDropdownValueForFacility(fac.facilityName, assembledSanctionNo)}
+                          options={buildFacilitySelectOptions(fac.facilityName)}
+                          onChange={(val, option) => handleSelectFacilityType(fac.id, val, option)}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Facility Agreement Date">
+                        <DatePicker
+                          format="DD/MM/YYYY"
+                          style={{ width: '100%' }}
+                          value={toDateVal(fac.executionDate)}
+                          onChange={(d) => handleUpdateFacilityField(fac.id, { executionDate: fromDateVal(d) })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Facility Agreement Place">
+                        <Input
+                          value={fac.executionPlace || ''}
+                          placeholder="e.g. SURAT"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { executionPlace: e.target.value })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Date">
+                        <DatePicker
+                          format="DD/MM/YYYY"
+                          style={{ width: '100%' }}
+                          value={toDateVal(fac.sanctionDate)}
+                          onChange={(d) => handleUpdateFacilityField(fac.id, { sanctionDate: fromDateVal(d) })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Year">
+                        <Input
+                          value={refParts.sanctionYear}
+                          placeholder="e.g. 26-27 or 27-28"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionYear: e.target.value })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24} sm={12}>
+                      <Field label="Sanction Amount (₹)" required>
+                        <Input
+                          value={fac.facilityAmount || ''}
+                          placeholder="e.g. 1455000"
+                          onChange={(e) => handleUpdateFacilityField(fac.id, { facilityAmount: e.target.value })}
+                        />
+                      </Field>
+                    </Col>
+                    <Col xs={24}>
+                      <Field label="Sanction No. (Editable segments separated by /)">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Input
+                            value={refParts.sanctionCode}
+                            placeholder="Scheme Code"
+                            style={{ flex: '1.4 1 150px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionCode: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            addonBefore={refParts.sanctionNumberPrefix || undefined}
+                            value={refParts.sanctionNumber}
+                            placeholder="Number"
+                            style={{ flex: '1.1 1 140px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionNumber: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            value={refParts.sanctionBranch}
+                            placeholder="Branch / RAC"
+                            style={{ flex: '1.2 1 140px' }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionBranch: e.target.value })}
+                          />
+                          <Text type="secondary" strong>/</Text>
+                          <Input
+                            value={refParts.sanctionYear}
+                            placeholder="26-27"
+                            style={{ flex: '0.6 1 82px', minWidth: 78 }}
+                            onChange={(e) => handleUpdateFacilityField(fac.id, { sanctionYear: e.target.value })}
+                          />
+                        </div>
+                        {assembledSanctionNo && (
+                          <Text type="secondary" style={{ fontSize: 11.5, marginTop: 4, display: 'block' }}>
+                            Assembled Sanction No.: <strong style={{ color: '#334155' }}>{assembledSanctionNo}</strong>
+                          </Text>
+                        )}
+                      </Field>
+                    </Col>
+                    <Col xs={24}>
+                      <Text type="secondary" style={{ fontSize: 11.5 }}>
+                        In Words: <strong>{numberToIndianRupeesWords(fac.facilityAmount)}</strong>
+                      </Text>
+                    </Col>
+                  </Row>
+                </Card>
+              );
+            })}
+            <Button type="dashed" icon={<Plus size={14} />} onClick={() => handleAddFacility('')}>
+              Add Facility
             </Button>
 
             <div style={{ padding: '10px 14px', background: '#eef2ff', borderRadius: 10, border: '1px solid #c7d2fe' }}>
@@ -859,7 +1089,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
               <Text type="secondary" style={{ fontSize: 12 }}>({numberToIndianRupeesWords(totalFacilityAmount)})</Text>
             </div>
 
-            <div className="moe-subhead">E. Authorizations &amp; Ranking</div>
+            <div className="moe-subhead">C. Authorizations &amp; Ranking</div>
             <Row gutter={[12, 10]}>
               <Col xs={24} sm={12}>
                 <Field label="Authorizations / Clearances Applicable?">
@@ -979,39 +1209,25 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                   <Col xs={8}><Field label="District"><Input value={prop.district} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], district: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
 
                   <Col xs={24}>
-                    <div className="moe-subhead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textTransform: 'none', letterSpacing: 0 }}>
-                      <span>Complete Property Description</span>
-                      <Space size={6}>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            const generated = buildMoePropertyDescription(prop);
-                            if (prop.manualDescriptionOverride && prop.completePropertyDescription?.trim()) {
-                              Modal.confirm({
-                                title: 'Replace Manual Description?',
-                                content: 'You have manually edited this property description. Replace with auto-generated text?',
-                                onOk: () => {
-                                  const next = [...props];
-                                  next[idx] = { ...next[idx], manualDescriptionOverride: false, completePropertyDescription: generated };
-                                  updateSchedule('schedule5', { properties: next });
-                                },
-                              });
-                            } else {
-                              const next = [...props];
-                              next[idx] = { ...next[idx], completePropertyDescription: generated };
-                              updateSchedule('schedule5', { properties: next });
-                            }
-                          }}
-                        >
-                          Generate Description
-                        </Button>
-                        <Switch size="small" checked={prop.manualDescriptionOverride} onChange={(c) => { const next = [...props]; next[idx] = { ...next[idx], manualDescriptionOverride: c }; updateSchedule('schedule5', { properties: next }); }} />
-                      </Space>
-                    </div>
-                    <TextArea
-                      rows={3}
-                      value={prop.completePropertyDescription || buildMoePropertyDescription(prop)}
-                      onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], manualDescriptionOverride: true, completePropertyDescription: e.target.value }; updateSchedule('schedule5', { properties: next }); }}
+                    <LegalTranslateField
+                      label="Complete Property Description"
+                      accentColor={accent}
+                      sourceValue={prop.sourcePropertySchedule || ''}
+                      onSourceChange={(val) => {
+                        const next = [...props];
+                        next[idx] = { ...next[idx], sourcePropertySchedule: val };
+                        updateSchedule('schedule5', { properties: next });
+                      }}
+                      value={prop.completePropertyDescription || ''}
+                      onChange={(val) => {
+                        const next = [...props];
+                        next[idx] = {
+                          ...next[idx],
+                          manualDescriptionOverride: true,
+                          completePropertyDescription: val,
+                        };
+                        updateSchedule('schedule5', { properties: next });
+                      }}
                     />
                   </Col>
 
@@ -1166,7 +1382,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Button icon={<ArrowLeft size={15} />} onClick={() => confirmDiscardIfDirty(() => setMode('dashboard'))} />
+          <Button icon={<ArrowLeft size={15} />} onClick={() => confirmDiscardIfDirty(() => { setMode('dashboard'); exitBuilderInUrl(); })} />
           <div>
             <Title level={4} style={{ margin: 0, fontWeight: 700 }}>
               {documentTitle || 'New Mortgage Filing (MOE)'}

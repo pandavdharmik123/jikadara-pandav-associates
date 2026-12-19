@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import useTableQueryState, { useDebouncedSearchParam } from '../../hooks/useTableQueryState';
+import { buildDetailUrl, getNavigationState, parsePositiveInt } from '../../utils/tableQueryHelpers';
 import {
   Button,
   Card,
@@ -59,8 +61,32 @@ const { Title, Text } = Typography;
 
 export default function KhatabookPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const currentYear = dayjs().year();
   const currentMonth = dayjs().month() + 1; // 1-12
+
+  const {
+    search,
+    filters,
+    setSearch,
+    setFilter,
+  } = useTableQueryState({
+    defaultFilters: {
+      status: 'ALL',
+      reportType: 'MONTHLY',
+      year: String(currentYear),
+      month: String(currentMonth),
+    },
+    resetPageOnFilterChange: false,
+  });
+
+  const [searchInput, setSearchInput, debouncedSearch] = useDebouncedSearchParam(search, setSearch, 300);
+  const statusFilter = filters.status || 'ALL';
+  const reportType = ['MONTHLY', 'YEARLY', 'ALL'].includes(filters.reportType)
+    ? filters.reportType
+    : 'MONTHLY';
+  const selectedYear = parsePositiveInt(filters.year, currentYear, { min: 1990, max: 2100 });
+  const selectedMonth = parsePositiveInt(filters.month, currentMonth, { min: 1, max: 12 });
 
   const [users, setUsers] = useState([]);
   const [summary, setSummary] = useState({
@@ -70,13 +96,6 @@ export default function KhatabookPage() {
     totalAssignedAmount: 0,
   });
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-
-  // Monthly / Yearly / All Time filter (matching Reports page)
-  const [reportType, setReportType] = useState('MONTHLY'); // 'MONTHLY' | 'YEARLY' | 'ALL'
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
 
   // Accordion expanded keys & per-user cached entries + payments
   const [activeKeys, setActiveKeys] = useState([]);
@@ -113,7 +132,7 @@ export default function KhatabookPage() {
     try {
       const res = await listKhatabookUsers({
         ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
-        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
         ...periodParams,
       });
       setUsers(res.users || []);
@@ -571,7 +590,12 @@ export default function KhatabookPage() {
                   type="text"
                   size="small"
                   icon={<Eye size={15} />}
-                  onClick={() => navigate(`/app/khatabook/${user.id}`)}
+                  onClick={() =>
+                    navigate(
+                      buildDetailUrl(`/app/khatabook/${user.id}`, location, { preserveMode: 'fromParam' }),
+                      { state: getNavigationState(location) }
+                    )
+                  }
                 />
               </Tooltip>
               <Tooltip title="Edit User">
@@ -714,7 +738,7 @@ export default function KhatabookPage() {
           <Select
             aria-label="Report type"
             value={reportType}
-            onChange={setReportType}
+            onChange={(val) => setFilter('reportType', val)}
             style={{ width: 120 }}
             options={[
               { value: 'MONTHLY', label: 'Monthly' },
@@ -727,7 +751,7 @@ export default function KhatabookPage() {
             <Select
               aria-label="Report month"
               value={selectedMonth}
-              onChange={setSelectedMonth}
+              onChange={(val) => setFilter('month', String(val))}
               style={{ width: 130 }}
               options={Array.from({ length: 12 }, (_, i) => ({
                 value: i + 1,
@@ -741,7 +765,7 @@ export default function KhatabookPage() {
               aria-label="Report year"
               picker="year"
               value={dayjs().year(selectedYear)}
-              onChange={(date) => setSelectedYear(date ? date.year() : currentYear)}
+              onChange={(date) => setFilter('year', String(date ? date.year() : currentYear))}
               style={{ width: 100 }}
               allowClear={false}
             />
@@ -843,14 +867,14 @@ export default function KhatabookPage() {
             <Input
               placeholder="Search user name, description..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               allowClear
               style={{ width: 300, padding: '4px 12px' }}
             />
             <Select
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(val) => setFilter('status', val)}
               style={{ width: 150 }}
               options={[
                 { value: 'ALL', label: 'All Statuses' },

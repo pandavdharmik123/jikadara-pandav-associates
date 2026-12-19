@@ -22,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw, Smartphone, Trash2, UploadCloud } from 'lucide-react';
 import dayjs from 'dayjs';
 import api from '../../services/api';
+import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
 
 const { Title, Text } = Typography;
 
@@ -40,6 +41,7 @@ export default function MobileReleases() {
   const [uploadPercent, setUploadPercent] = useState(0);
 
   const releaseType = Form.useWatch('releaseType', form) || 'OTA';
+  const { page, pageSize, setPage, getPaginationProps } = useTableQueryState({ defaultPageSize: 10 });
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['mobile-updates', 'admin-list'],
@@ -47,6 +49,14 @@ export default function MobileReleases() {
       const res = await api.get('/mobile-updates');
       return res.data?.releases || [];
     },
+  });
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: data?.length,
+    isLoading,
+    setPage,
   });
 
   const publishMutation = useMutation({
@@ -376,7 +386,7 @@ export default function MobileReleases() {
               loading={isLoading}
               dataSource={data || []}
               columns={columns}
-              pagination={{ pageSize: 10 }}
+              pagination={getPaginationProps({ showSizeChanger: true })}
               scroll={{ x: 640 }}
             />
           </Card>

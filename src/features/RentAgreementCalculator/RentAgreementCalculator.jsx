@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import useTableQueryState, { useBuilderUrlActions, useBuilderViewSync, useClampTablePage } from '../../hooks/useTableQueryState';
 import {
   Card,
   Typography,
@@ -53,9 +54,39 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
   const [viewMode, setViewMode] = useState('list');
   const [savedList, setSavedList] = useState([]);
   const [listLoading, setListLoading] = useState(false);
-  const [listSearch, setListSearch] = useState('');
   const [isDirty, setIsDirty] = useState(false);
   const skipNextDirtyRef = useRef(true);
+
+  const { enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
+
+  const {
+    page,
+    pageSize,
+    search: listSearch,
+    setPage,
+    setSearch: setListSearch,
+    getPaginationProps,
+  } = useTableQueryState({ defaultPageSize: 10 });
+
+  const filteredList = useMemo(() => {
+    return savedList.filter((item) => {
+      if (!listSearch.trim()) return true;
+      const q = listSearch.toLowerCase().trim();
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.clientName || '').toLowerCase().includes(q) ||
+        (item.agreementType || '').toLowerCase().includes(q)
+      );
+    });
+  }, [savedList, listSearch]);
+
+  useClampTablePage({
+    page,
+    pageSize,
+    total: filteredList.length,
+    isLoading: listLoading,
+    setPage,
+  });
 
   const fetchSavedList = useCallback(async () => {
     setListLoading(true);
@@ -288,18 +319,22 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
     skipNextDirtyRef.current = true;
     setIsDirty(false);
     setViewMode('builder');
+    enterBuilderInUrl('');
   };
 
-  const handleEditDocument = async (record) => {
+  const handleEditDocument = useCallback(async (record, { syncUrl = true } = {}) => {
     try {
       let calcData = record.calculationData;
+      let calcTitle = record.title;
       if (!calcData) {
         const res = await api.get(`/rentAgreement/${record.id}`);
         calcData = res.data?.calculation?.calculationData;
+        calcTitle = calcTitle || res.data?.calculation?.title;
       }
       if (calcData) {
-        handleLoadCalculation(calcData, record.title, record.id);
+        handleLoadCalculation(calcData, calcTitle, record.id);
         setViewMode('builder');
+        if (syncUrl) enterBuilderInUrl(record.id);
       } else {
         message.error('Calculation data not found');
       }
@@ -307,7 +342,14 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
       console.error(err);
       message.error('Failed to load calculation');
     }
-  };
+  }, [enterBuilderInUrl]);
+
+  useBuilderViewSync({
+    mode: viewMode,
+    listModeValue: 'list',
+    onReturnToList: useCallback(() => setViewMode('list'), []),
+    onOpenFromUrl: useCallback((docId) => handleEditDocument({ id: docId }, { syncUrl: false }), [handleEditDocument]),
+  });
 
   const handleCloneDocument = async (record) => {
     try {
@@ -342,12 +384,14 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
         onOk: () => {
           setIsDirty(false);
           setViewMode('list');
+          exitBuilderInUrl();
           fetchSavedList();
         }
       });
       return;
     }
     setViewMode('list');
+    exitBuilderInUrl();
     fetchSavedList();
   };
 
@@ -599,16 +643,6 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
   };
 
   if (viewMode === 'list') {
-    const filteredList = savedList.filter((item) => {
-      if (!listSearch.trim()) return true;
-      const q = listSearch.toLowerCase().trim();
-      return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.clientName || '').toLowerCase().includes(q) ||
-        (item.agreementType || '').toLowerCase().includes(q)
-      );
-    });
-
     const columns = [
       {
         title: 'Document Title',
@@ -740,7 +774,7 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
               placeholder="Search by title, party name, type..."
               prefix={<Search size={14} style={{ color: '#94a3b8' }} />}
               value={listSearch}
-              onChange={(e) => setListSearch(e.target.value)}
+              onChange={(e) => setListSearch(e.target.value, { replace: true })}
               allowClear
               style={{ width: 320, padding: '4px 12px' }}
             />
@@ -756,7 +790,7 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
             rowKey="id"
             loading={listLoading}
             scroll={{ x: true, y: 'calc(100vh - 320px)' }}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
+            pagination={getPaginationProps({ showSizeChanger: false })}
             locale={{ emptyText: 'No saved Rent Agreement calculations yet. Click "New Document" to start.' }}
           />
         </Card>
