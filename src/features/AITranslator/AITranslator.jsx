@@ -8,18 +8,13 @@ import {
   Loader2,
   Sparkles,
 } from 'lucide-react';
-import api from '../../services/api';
+import {
+  MAX_TRANSLATE_TEXT_LENGTH as MAX_TEXT_LENGTH,
+  TRANSLATION_DIRECTIONS as DIRECTIONS,
+  translateLegalText,
+} from './translateService';
 
 const { Title, Text, Paragraph } = Typography;
-
-const MAX_TEXT_LENGTH = 10000;
-
-const DIRECTIONS = [
-  { value: 'auto-gu', label: 'Auto detect → Gujarati' },
-  { value: 'auto-en', label: 'Auto detect → English' },
-  { value: 'en-gu', label: 'English → Gujarati' },
-  { value: 'gu-en', label: 'Gujarati → English' },
-];
 
 export default function AITranslator({ currentAccentColor = '#2563eb' }) {
   const [direction, setDirection] = useState('auto-gu');
@@ -60,16 +55,16 @@ export default function AITranslator({ currentAccentColor = '#2563eb' }) {
     setIsTranslating(true);
     setError('');
     try {
-      const { data } = await api.post('/translate', {
+      const result = await translateLegalText({
         text: inputText,
         sourceLang,
         targetLang,
       });
 
-      setOutputText(data.translation || '');
-      setModel(data.model && data.model !== 'none' ? data.model : '');
+      setOutputText(result.translation);
+      setModel(result.model);
     } catch (err) {
-      const apiMessage = err.response?.data?.error || err.message || 'Translation failed.';
+      const apiMessage = err.message || 'Translation failed.';
       setError(apiMessage);
       message.error(apiMessage);
     } finally {

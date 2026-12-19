@@ -58,12 +58,12 @@ import {
   downloadMoePdf,
 } from './moeApi';
 import {
-  buildMoePropertyDescription,
   buildTitleDocumentDescription,
   formatIndianAmount,
   numberToIndianRupeesWords,
   validateMoeFormData,
 } from './utils/moeHelpers';
+import LegalTranslateField from '../AITranslator/LegalTranslateField';
 import {
   buildFacilitySelectOptions,
   buildSanctionRefNo,
@@ -1170,39 +1170,25 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                   <Col xs={8}><Field label="District"><Input value={prop.district} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], district: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
 
                   <Col xs={24}>
-                    <div className="moe-subhead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textTransform: 'none', letterSpacing: 0 }}>
-                      <span>Complete Property Description</span>
-                      <Space size={6}>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            const generated = buildMoePropertyDescription(prop);
-                            if (prop.manualDescriptionOverride && prop.completePropertyDescription?.trim()) {
-                              Modal.confirm({
-                                title: 'Replace Manual Description?',
-                                content: 'You have manually edited this property description. Replace with auto-generated text?',
-                                onOk: () => {
-                                  const next = [...props];
-                                  next[idx] = { ...next[idx], manualDescriptionOverride: false, completePropertyDescription: generated };
-                                  updateSchedule('schedule5', { properties: next });
-                                },
-                              });
-                            } else {
-                              const next = [...props];
-                              next[idx] = { ...next[idx], completePropertyDescription: generated };
-                              updateSchedule('schedule5', { properties: next });
-                            }
-                          }}
-                        >
-                          Generate Description
-                        </Button>
-                        <Switch size="small" checked={prop.manualDescriptionOverride} onChange={(c) => { const next = [...props]; next[idx] = { ...next[idx], manualDescriptionOverride: c }; updateSchedule('schedule5', { properties: next }); }} />
-                      </Space>
-                    </div>
-                    <TextArea
-                      rows={3}
-                      value={prop.completePropertyDescription || buildMoePropertyDescription(prop)}
-                      onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], manualDescriptionOverride: true, completePropertyDescription: e.target.value }; updateSchedule('schedule5', { properties: next }); }}
+                    <LegalTranslateField
+                      label="Complete Property Description"
+                      accentColor={accent}
+                      sourceValue={prop.sourcePropertySchedule || ''}
+                      onSourceChange={(val) => {
+                        const next = [...props];
+                        next[idx] = { ...next[idx], sourcePropertySchedule: val };
+                        updateSchedule('schedule5', { properties: next });
+                      }}
+                      value={prop.completePropertyDescription || ''}
+                      onChange={(val) => {
+                        const next = [...props];
+                        next[idx] = {
+                          ...next[idx],
+                          manualDescriptionOverride: true,
+                          completePropertyDescription: val,
+                        };
+                        updateSchedule('schedule5', { properties: next });
+                      }}
                     />
                   </Col>
 
