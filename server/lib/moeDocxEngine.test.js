@@ -8,6 +8,10 @@ import {
   getFacilityByName,
   getSanctionRefByFacilityName,
 } from '../config/moeFacilities.js';
+import {
+  buildTitleDocumentDescription,
+  buildTitleDocumentSegments,
+} from '../config/moeTemplates.js';
 import { generateMoeDocx } from '../services/moeDocxEngine.js';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -383,4 +387,376 @@ test('buildSanctionRefNo handles segmented edits and propagates custom sanctionR
   assert.ok(slRow, 'Schedule III should include a Sanction Letter details row');
   const slText = getCellText(Array.from(slRow.childNodes).filter((n) => n.nodeType === 1 && n.localName === 'tc')[2]);
   assert.ok(slText.includes('IN_LNPINS_FLOATING_BRE/FINNONE_55443322/ADAJAN ASC-/27-28'));
+});
+
+test('Schedule IV formats all 11 document types with common regular text and bold dynamic runs in DOCX', async () => {
+  const titleDocuments = [
+    {
+      documentType: 'Registered Sale Deed',
+      copyType: 'Original',
+      registrationNo: '12666',
+      documentDate: '11.10.2019',
+      executedBy: 'Surat Municipal Corporation',
+      executedInFavourOf: 'Makvana Labhuben Dudabhai and Makvana Dudabhai Devshibhai',
+      rrDetails: 'alongwith its RR',
+    },
+    {
+      documentType: 'No Due Certificate',
+      copyType: 'Original',
+      executedBy: 'Home First Finance Company India Limited',
+    },
+    {
+      documentType: 'Registered Release Deed',
+      copyType: 'Original',
+      executedBy: 'Home First Finance Company India Limited',
+      executedInFavourOf: 'Makvana Labhuben Dudabhai and Makvana Dudabhai Devshibhai',
+      rrDetails: 'alongwith its RR',
+    },
+    {
+      documentType: 'Registered Agreement to Sale',
+      copyType: 'Original',
+      registrationNo: '12016',
+      documentDate: '02-05-2025',
+      executedBy: 'Ang Infrastructure A Partnership Firm Authorized Partner Varunkumar Babubhai Lakhani',
+      executedInFavourOf: 'Rajukumar Bharati',
+      rrDetails: 'along with RR and Index',
+    },
+    {
+      documentType: 'NOC',
+      executedBy: 'PNB Housing Finance Limited',
+    },
+    {
+      documentType: 'Reconveyance Deed',
+      copyType: 'Original',
+      registrationNo: '20462',
+      documentDate: '05-11-2026',
+      executedBy: 'PNB Housing Finance Limited',
+      executedInFavourOf: 'Faldu Jaydip Ranchhodbhai',
+      rrDetails: 'alongwith its RR',
+    },
+    {
+      documentType: 'NOC/NDC',
+      executedBy: 'Bank of Baroda',
+    },
+    {
+      documentType: 'Cancellation of Lease Deed',
+      copyType: 'Original',
+      subRegistrarOffice: 'Sub Registrar Surat',
+      executedBy: 'Bipinbhai Ishwarbhai Devani',
+      executedInFavourOf: 'Devshibhai Kalyanbhai Goyani',
+      rrDetails: 'along with Original Registration Receipt, And Index-II',
+    },
+    {
+      documentType: 'Notarized Sale Agreement',
+      copyType: 'Original',
+      registrationNo: '365',
+      documentDate: '21-10-2026',
+      executedBy: '1. Dipakbhai Mangubhai Patel, 2. Bhavinkumar Jagdishchandra Patel,',
+      executedInFavourOf: '1. Kapila Ben Rajesh Kumar Rana, 2. Rajesh Kumar Chhaganlal Rana',
+    },
+    {
+      documentType: 'Registered Agreement to Sale',
+      copyType: 'Original',
+      registrationNo: '12014',
+      documentDate: '02-05-2025',
+      executedBy: 'Ang Infrastructure A Partnership Firm Authorized Partner Varunkumar Babubhai Lakhani',
+      executedInFavourOf: '1. Yashoda Vijendra Pawar, 2. Vijendra Ramsingh Pawar',
+      rrDetails: 'along with RR and Index',
+    },
+    {
+      documentType: 'Correction Deed',
+      copyType: 'Original',
+      registrationNo: '11780',
+      documentDate: '17-10-2026',
+      executedBy: 'Mukeshbhai Maganbhai Patel',
+      executedInFavourOf: '1. Furkan, 2. Rihana',
+      rrDetails: 'along with RR and Index',
+    },
+  ];
+
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[0]),
+    'Original Reg. Sale Deed No. 12666 dated 11.10.2019 executed by Surat Municipal Corporation in favour of Makvana Labhuben Dudabhai and Makvana Dudabhai Devshibhai alongwith its RR.'
+  );
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[1]),
+    'Original NO Due Certificate to be issued by Home First Finance Company India Limited.'
+  );
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[2]),
+    'Original Reg. Release Deed to be executed by Home First Finance Company India Limited in favour of Makvana Labhuben Dudabhai and Makvana Dudabhai Devshibhai alongwith its RR.'
+  );
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[3]),
+    'Original Registered Agreement to Sale executed by Ang Infrastructure A Partnership Firm Authorized Partner Varunkumar Babubhai Lakhani in favour of Rajukumar Bharati vide Sr. No. 12016 dated 02-05-2025 along with RR and Index.'
+  );
+  assert.equal(buildTitleDocumentDescription(titleDocuments[4]), 'NOC for PNB Housing Finance Limited');
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[5]),
+    'Original Reg. Reconveyance Deed No. 20462 dated 05-11-2026 executed by PNB Housing Finance Limited in favour of Faldu Jaydip Ranchhodbhai alongwith its RR.'
+  );
+  assert.equal(buildTitleDocumentDescription(titleDocuments[6]), 'NOC/NDC issued by Bank of Baroda');
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[7]),
+    'Original Cancellation of Lease Deed bearing Registered in the office of Sub Registrar Surat executed in Bipinbhai Ishwarbhai Devani to Devshibhai Kalyanbhai Goyani along with Original Registration Receipt, And Index-II.'
+  );
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[8]),
+    'Original Notarized Sale Agreement Serial No. 365 dated 21-10-2026 executed by 1. Dipakbhai Mangubhai Patel, 2. Bhavinkumar Jagdishchandra Patel, in favour of 1. Kapila Ben Rajesh Kumar Rana, 2. Rajesh Kumar Chhaganlal Rana'
+  );
+  assert.equal(
+    buildTitleDocumentDescription(titleDocuments[10]),
+    'Original Correction deed executed by Mukeshbhai Maganbhai Patel in favour of 1. Furkan, 2. Rihana vide Sr. No. 11780 dated 17-10-2026 along with RR and Index.'
+  );
+
+  // Verify mixed bold vs regular segments on No Due Certificate
+  const ndcSegments = buildTitleDocumentSegments(titleDocuments[1]);
+  assert.deepEqual(ndcSegments, [
+    { text: 'Original ', bold: false },
+    { text: 'NO Due Certificate', bold: true },
+    { text: ' to be issued by ', bold: false },
+    { text: 'Home First Finance Company India Limited', bold: true },
+    { text: '.', bold: false },
+  ]);
+
+  const docxBuffer = await generateMoeDocx({
+    schedule1: {
+      depositPlace: 'SURAT',
+      depositDate: '2026-12-23',
+      bankName: 'Axis Bank Limited',
+      bankBranchAddress: 'Adajan, Surat',
+      authorizedOfficerName: 'Mr. Test Officer',
+      authorizedOfficerDesignation: 'Manager',
+    },
+    schedule2: { securityProviders: [{ fullName: 'Test Owner', residentialAddress: 'Surat' }] },
+    schedule3: {
+      borrowers: [{ fullName: 'Test Borrower', residentialAddress: 'Surat' }],
+      facilities: [{ facilityName: 'POWER HOME BRE', facilityAmount: '500000' }],
+    },
+    schedule4: { titleDocuments },
+    schedule5: { properties: [{ boundaries: { east: 'A', west: 'B', north: 'C', south: 'D' } }] },
+    schedule6: { hasExistingCharges: 'NIL', existingCharges: [] },
+  });
+
+  const zip = await JSZip.loadAsync(docxBuffer);
+  const docXml = await zip.file('word/document.xml').async('string');
+  const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+  const paragraphs = Array.from(doc.getElementsByTagNameNS(W_NS, 'p'));
+
+  const ndcPara = paragraphs.find((p) => getCellText(p).includes('NO Due Certificate'));
+  assert.ok(ndcPara, 'DOCX should include Schedule IV No Due Certificate paragraph');
+
+  const numPr = ndcPara.getElementsByTagNameNS(W_NS, 'numPr')[0];
+  assert.ok(numPr, 'Schedule IV paragraph should retain Word auto-numbering (1), (2) without duplicate 1. prefix');
+
+  const runs = Array.from(ndcPara.getElementsByTagNameNS(W_NS, 'r')).map((r) => {
+    const bEl = r.getElementsByTagNameNS(W_NS, 'b')[0];
+    const boldVal = bEl ? (bEl.getAttribute('w:val') || bEl.getAttribute('val') || '1') : '0';
+    return { text: getCellText(r), bold: boldVal === '1' };
+  });
+
+  assert.deepEqual(runs, [
+    { text: 'Original ', bold: false },
+    { text: 'NO Due Certificate', bold: true },
+    { text: ' to be issued by ', bold: false },
+    { text: 'Home First Finance Company India Limited', bold: true },
+    { text: '.', bold: false },
+  ]);
+
+  const corrPara = paragraphs.find((p) => getCellText(p).includes('Original Correction deed'));
+  assert.ok(corrPara, 'DOCX should include item 11 Correction deed');
+  assert.ok(!getCellText(corrPara).startsWith('11.'), 'DOCX should not duplicate list numbers alongside (1)/(2) numPr');
+  assert.ok(getCellText(corrPara).includes('Sr. No. 11780 dated 17-10-2026'));
+
+  // Verify Sale Deed (Sub Registrar) exact format and bold segments
+  const srSaleDeedDoc = {
+    documentType: 'Sale Deed (Sub Registrar)',
+    copyType: 'Original',
+    registrationNo: '6376',
+    documentDate: '18-04-2024',
+    subRegistrarOffice: 'Sub Registrar Surat',
+    executedInFavourOf: 'Purvisha Maheshkumar Dudhat',
+    executedBy: 'Rudra Developers a Partnership Firm Authorise Partner Rutvik Jayantilal Zalavadiya',
+    rrDetails: 'along with Original Registration Receipt, And Index-II',
+  };
+  assert.equal(
+    buildTitleDocumentDescription(srSaleDeedDoc),
+    'Original Sale Deed bearing Registration No.: 6376, Dated : 18-04-2024 Registered in the office of Sub Registrar Surat executed in favour of Purvisha Maheshkumar Dudhat Executed by Rudra Developers a Partnership Firm Authorise Partner Rutvik Jayantilal Zalavadiya along with Original Registration Receipt, And Index-II.'
+  );
+  assert.deepEqual(buildTitleDocumentSegments(srSaleDeedDoc), [
+    { text: 'Original Sale Deed bearing ', bold: false },
+    { text: 'Registration No.: 6376, Dated : 18-04-2024', bold: true },
+    { text: ' Registered in the office of Sub Registrar Surat executed in favour of ', bold: false },
+    { text: 'Purvisha Maheshkumar Dudhat', bold: true },
+    { text: ' Executed by ', bold: false },
+    { text: 'Rudra Developers a Partnership Firm Authorise Partner Rutvik Jayantilal Zalavadiya', bold: true },
+    { text: ' along with Original Registration Receipt, And Index-II.', bold: false },
+  ]);
+});
+
+test('generateMoeDocx adds consistent left/right/top/bottom cell padding to every schedule table', async () => {
+  const childElements = (node, localName) =>
+    Array.from(node.childNodes).filter(
+      (n) => n.nodeType === 1 && (!localName || n.localName === localName)
+    );
+
+  const buf = await generateMoeDocx({
+    schedule1: { depositPlace: 'SURAT' },
+    schedule2: { securityProviders: [{ name: 'PANDAV YUG JAYSUKHBHAI', age: 'Adult', residentialAddress: 'SURAT' }] },
+    schedule3: {
+      borrowers: [{ name: 'Borrower One', age: 'Adult', residentialAddress: 'SURAT' }],
+      facilityGroups: [{ facilityName: 'POWER HOME BRE', amount: '25' }],
+    },
+  });
+
+  const zip = await JSZip.loadAsync(buf);
+  const docXml = await zip.file('word/document.xml').async('string');
+  const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+  const tables = Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'));
+
+  assert.equal(tables.length, 3, 'Expected Schedule I, II, and III tables');
+  tables.forEach((tbl, idx) => {
+    const tblPr = childElements(tbl, 'tblPr')[0];
+    assert.ok(tblPr, `Table ${idx} should have tblPr`);
+    const tblCellMar = childElements(tblPr, 'tblCellMar')[0];
+    assert.ok(tblCellMar, `Table ${idx} should have tblCellMar`);
+
+    const left = childElements(tblCellMar, 'left')[0];
+    const right = childElements(tblCellMar, 'right')[0];
+    const top = childElements(tblCellMar, 'top')[0];
+    const bottom = childElements(tblCellMar, 'bottom')[0];
+
+    assert.equal(left?.getAttribute('w:w'), '140', `Table ${idx} left padding should be 140 dxa`);
+    assert.equal(left?.getAttribute('w:type'), 'dxa');
+    assert.equal(right?.getAttribute('w:w'), '140');
+    assert.equal(top?.getAttribute('w:w'), '70');
+    assert.equal(bottom?.getAttribute('w:w'), '70');
+
+    const tblPrChildNames = childElements(tblPr).map((ch) => ch.localName);
+    const marIdx = tblPrChildNames.indexOf('tblCellMar');
+    const lookIdx = tblPrChildNames.indexOf('tblLook');
+    if (lookIdx !== -1) {
+      assert.ok(marIdx < lookIdx, `Table ${idx} tblCellMar must precede tblLook in tblPr`);
+    }
+  });
+});
+
+test('generateMoeDocx renders all dynamic fields in bold across schedules and execution sections', async () => {
+  const getRunSegments = (pNode) =>
+    Array.from(pNode.getElementsByTagNameNS(W_NS, 'r')).map((r) => {
+      const bEl = r.getElementsByTagNameNS(W_NS, 'b')[0];
+      const boldVal = bEl ? (bEl.getAttribute('w:val') || bEl.getAttribute('val') || '1') : '0';
+      return { text: getCellText(r), bold: boldVal === '1' };
+    });
+
+  const buf = await generateMoeDocx({
+    schedule1: {
+      depositPlace: 'SURAT',
+      depositDate: '2026-05-29',
+      bankName: 'Custom Test Bank',
+      bankRegisteredOffice: 'Custom Reg Office, Surat',
+      bankBranchAddress: 'Adajan Branch, Surat',
+      authorizedOfficerName: 'Pritesh Mahla',
+      authorizedOfficerDesignation: 'Manager',
+    },
+    schedule2: {
+      securityProviders: [{ fullName: 'PANDAV YUG', age: '32', residentialAddress: 'Haridwar Soc, Surat' }],
+      hasAuthorizedPerson: 'Yes',
+      authorizedPersonName: 'Auth Holder',
+      authorizedPersonAge: '42',
+      authorizedPersonAddress: 'Vesu, Surat',
+      authorizationType: 'POA',
+      poaNumber: '789',
+      poaDate: '2026-01-15',
+    },
+    schedule3: {
+      borrowers: [{ fullName: 'Borrower Alpha', age: '35', residentialAddress: 'Surat' }],
+      facilityAgreements: [{
+        facilityName: 'POWER HOME BRE',
+        details: [{ facilityName: 'POWER HOME BRE', executionDate: '2026-05-10', executionPlace: 'SURAT' }],
+      }],
+      sanctionLetters: [{
+        associatedFacility: 'POWER HOME BRE',
+        sanctionRefNo: 'PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27',
+        details: [{ sanctionDate: '2026-05-01', sanctionRefNo: 'PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27' }],
+      }],
+      facilities: [{ facilityName: 'POWER HOME BRE', facilityAmount: '2500000' }],
+      authorizationsApplicable: 'Yes',
+      authorizationDescription: 'Sec 281 NOC',
+      rankingOfSecurityInterest: 'First',
+    },
+    schedule4: {
+      titleDocuments: [{
+        documentType: 'Registered Sale Deed',
+        registrationNo: '12666',
+        documentDate: '11-10-2019',
+        executedBy: 'Seller Co',
+        executedInFavourOf: 'Buyer Co',
+      }],
+    },
+    schedule5: {
+      properties: [{
+        propertyType: 'residential flat',
+        houseFlatUnitNo: 'Flat 101',
+        societyBuildingName: 'Happy Home',
+        villageMoje: 'Adajan',
+        talukaSubDistrict: 'Surat City',
+        district: 'Surat',
+        propertyArea: '1200',
+        areaUnit: 'Sq. Ft.',
+        boundaries: { east: 'Road', west: 'Flat 102', north: 'Garden', south: 'Parking' },
+      }],
+    },
+    schedule6: {
+      hasExistingCharges: 'EXISTING',
+      existingCharges: [{ chargeHolderName: 'SBI', natureOfCharge: 'Mortgage', registrationNo: '555' }],
+    },
+    execution: { executionDate: '2026-05-29' },
+  });
+
+  const zip = await JSZip.loadAsync(buf);
+  const docXml = await zip.file('word/document.xml').async('string');
+  const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+  const paragraphs = Array.from(doc.getElementsByTagNameNS(W_NS, 'p'));
+
+  const expectBoldRun = (fullMatch, boldSubstr) => {
+    const p = paragraphs.find((node) => getCellText(node).includes(fullMatch));
+    assert.ok(p, `Expected paragraph containing "${fullMatch}"`);
+    const segs = getRunSegments(p);
+    assert.ok(
+      segs.some((s) => s.bold && s.text.includes(boldSubstr)),
+      `Expected "${boldSubstr}" to be bold inside "${fullMatch}". Got runs: ${JSON.stringify(segs)}`
+    );
+  };
+
+  // Main memorandum bank & registered office
+  expectBoldRun('a company incorporated', 'Custom Test Bank');
+  expectBoldRun('a company incorporated', 'Custom Reg Office, Surat');
+
+  // Schedule II Authorized Person
+  expectBoldRun('Auth Holder, Age About 42', 'Auth Holder');
+  expectBoldRun('Auth Holder, Age About 42', '42');
+  expectBoldRun('Residing at : Vesu, Surat', 'Vesu, Surat');
+  expectBoldRun('POA, POA No. 789', '789');
+
+  // Schedule III Facility Agreement & Sanction Letter dynamic runs
+  expectBoldRun('The POWER HOME BRE Facility Agreement', 'POWER HOME BRE');
+  expectBoldRun('The POWER HOME BRE Facility Agreement', 'SURAT');
+  expectBoldRun('The Sanction Letter issued to the Borrower', '01 May 2026');
+  expectBoldRun('The Sanction Letter issued to the Borrower', 'PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27');
+
+  // Schedule V Property dynamic fields + Boundaries
+  expectBoldRun('All that residential flat', 'residential flat');
+  expectBoldRun('All that residential flat', 'Flat 101');
+  expectBoldRun('All that residential flat', 'Happy Home');
+  expectBoldRun('All that residential flat', '1200 Sq. Ft.');
+  expectBoldRun('East  : Road', 'Road');
+  expectBoldRun('West  : Flat 102', 'Flat 102');
+
+  // Schedule VI Existing charge
+  expectBoldRun('SBI — Mortgage', 'SBI — Mortgage');
+
+  // Execution Date
+  expectBoldRun('Dated this 29 day of May 2026', '29');
+  expectBoldRun('Dated this 29 day of May 2026', 'May');
 });

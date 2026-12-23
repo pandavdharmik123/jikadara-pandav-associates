@@ -5,8 +5,9 @@ import JSZip from 'jszip';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import dayjs from 'dayjs';
 import {
-  buildMoePropertyDescription,
+  buildMoePropertySegments,
   buildTitleDocumentDescription,
+  buildTitleDocumentSegments,
   formatIndianAmount,
   numberToIndianRupeesWords,
 } from '../config/moeTemplates.js';
@@ -54,7 +55,7 @@ function getParagraphText(pNode) {
   return text;
 }
 
-function replaceInParagraph(pNode, searchValue, replaceValue, { all = true } = {}) {
+function replaceInParagraph(pNode, searchValue, replaceValue, { all = true, bold = false } = {}) {
   if (!searchValue) return false;
   let replacedAny = false;
   let safety = 0;
@@ -86,7 +87,49 @@ function replaceInParagraph(pNode, searchValue, replaceValue, { all = true } = {
       const prefix = item.text.slice(0, localStart);
       const suffix = item.text.slice(localEnd);
 
-      if (!inserted) {
+      const parentRun = item.node.parentNode;
+      if (bold && parentRun && parentRun.nodeType === 1 && parentRun.localName === 'r' && parentRun.parentNode) {
+        const docOwner = pNode.ownerDocument;
+        const origRPr = Array.from(parentRun.childNodes).find(
+          (ch) => ch.nodeType === 1 && ch.localName === 'rPr'
+        );
+        const buildRun = (txt, makeBold) => {
+          const r = docOwner.createElementNS(W_NS, 'w:r');
+          const rPr = origRPr ? origRPr.cloneNode(true) : docOwner.createElementNS(W_NS, 'w:rPr');
+          if (makeBold) {
+            Array.from(rPr.childNodes).forEach((ch) => {
+              if (ch.nodeType === 1 && (ch.localName === 'b' || ch.localName === 'bCs')) {
+                rPr.removeChild(ch);
+              }
+            });
+            const bEl = docOwner.createElementNS(W_NS, 'w:b');
+            bEl.setAttribute('w:val', '1');
+            const bCsEl = docOwner.createElementNS(W_NS, 'w:bCs');
+            bCsEl.setAttribute('w:val', '1');
+            rPr.insertBefore(bCsEl, rPr.firstChild);
+            rPr.insertBefore(bEl, rPr.firstChild);
+          }
+          if (rPr.childNodes.length > 0) r.appendChild(rPr);
+          const tEl = docOwner.createElementNS(W_NS, 'w:t');
+          tEl.setAttribute('xml:space', 'preserve');
+          tEl.textContent = txt;
+          r.appendChild(tEl);
+          return r;
+        };
+
+        const runParent = parentRun.parentNode;
+        if (prefix) runParent.insertBefore(buildRun(prefix, false), parentRun);
+        if (!inserted) {
+          runParent.insertBefore(buildRun(replaceValue, true), parentRun);
+          inserted = true;
+        }
+        if (suffix) runParent.insertBefore(buildRun(suffix, false), parentRun);
+        parentRun.removeChild(item.node);
+        const hasRemainingContent = Array.from(parentRun.childNodes).some(
+          (ch) => ch.nodeType === 1 && ch.localName !== 'rPr'
+        );
+        if (!hasRemainingContent) runParent.removeChild(parentRun);
+      } else if (!inserted) {
         item.node.textContent = `${prefix}${replaceValue}${suffix}`;
         item.node.setAttribute('xml:space', 'preserve');
         inserted = true;
@@ -126,6 +169,58 @@ function setParagraphSingleText(doc, pNode, newText) {
   pNode.appendChild(newR);
 }
 
+function setParagraphStyledRuns(doc, pNode, segments = []) {
+  const runs = Array.from(pNode.getElementsByTagNameNS(W_NS, 'r'));
+  let templateRpr = null;
+  for (const r of runs) {
+    const rpr = r.getElementsByTagNameNS(W_NS, 'rPr')[0];
+    if (rpr) {
+      templateRpr = rpr.cloneNode(true);
+      break;
+    }
+  }
+  for (const r of runs) {
+    if (r.parentNode === pNode) {
+      pNode.removeChild(r);
+    }
+  }
+
+  const merged = [];
+  for (const seg of segments) {
+    if (!seg?.text) continue;
+    const isBold = Boolean(seg.bold);
+    const prev = merged[merged.length - 1];
+    if (prev && prev.bold === isBold) {
+      prev.text += seg.text;
+    } else {
+      merged.push({ text: seg.text, bold: isBold });
+    }
+  }
+
+  for (const seg of merged) {
+    const newR = doc.createElementNS(W_NS, 'w:r');
+    const rPr = templateRpr ? templateRpr.cloneNode(true) : doc.createElementNS(W_NS, 'w:rPr');
+    Array.from(rPr.childNodes).forEach((ch) => {
+      if (ch.nodeType === 1 && (ch.localName === 'b' || ch.localName === 'bCs')) {
+        rPr.removeChild(ch);
+      }
+    });
+    const bEl = doc.createElementNS(W_NS, 'w:b');
+    bEl.setAttribute('w:val', seg.bold ? '1' : '0');
+    const bCsEl = doc.createElementNS(W_NS, 'w:bCs');
+    bCsEl.setAttribute('w:val', seg.bold ? '1' : '0');
+    rPr.insertBefore(bCsEl, rPr.firstChild);
+    rPr.insertBefore(bEl, rPr.firstChild);
+
+    newR.appendChild(rPr);
+    const newT = doc.createElementNS(W_NS, 'w:t');
+    newT.setAttribute('xml:space', 'preserve');
+    newT.textContent = seg.text;
+    newR.appendChild(newT);
+    pNode.appendChild(newR);
+  }
+}
+
 function setCellParagraphLines(doc, tcNode, lines) {
   const existingPs = Array.from(tcNode.childNodes).filter((c) => c.nodeType === 1 && c.localName === 'p');
   if (existingPs.length === 0) return;
@@ -136,7 +231,11 @@ function setCellParagraphLines(doc, tcNode, lines) {
   const list = lines && lines.length > 0 ? lines : [''];
   for (const line of list) {
     const p = tplP.cloneNode(true);
-    setParagraphSingleText(doc, p, line);
+    if (Array.isArray(line)) {
+      setParagraphStyledRuns(doc, p, line);
+    } else {
+      setParagraphSingleText(doc, p, line);
+    }
     tcNode.appendChild(p);
   }
 }
@@ -203,6 +302,38 @@ function ensureRowCantSplit(doc, trNode) {
   );
   if (!hasCantSplit) {
     trPr.appendChild(doc.createElementNS(W_NS, 'w:cantSplit'));
+  }
+}
+
+function ensureTableCellPadding(doc, tblNode, { top = 70, left = 140, bottom = 70, right = 140 } = {}) {
+  if (!tblNode) return;
+  const tblPr = getOrCreateFirstChild(doc, tblNode, 'w:tblPr', 'tblPr');
+  Array.from(tblPr.childNodes).forEach((ch) => {
+    if (ch.nodeType === 1 && ch.localName === 'tblCellMar') {
+      tblPr.removeChild(ch);
+    }
+  });
+
+  const tblCellMar = doc.createElementNS(W_NS, 'w:tblCellMar');
+  [
+    ['top', top],
+    ['left', left],
+    ['bottom', bottom],
+    ['right', right],
+  ].forEach(([side, val]) => {
+    const el = doc.createElementNS(W_NS, `w:${side}`);
+    el.setAttribute('w:w', String(val));
+    el.setAttribute('w:type', 'dxa');
+    tblCellMar.appendChild(el);
+  });
+
+  const anchor = Array.from(tblPr.childNodes).find(
+    (ch) => ch.nodeType === 1 && ['tblLook', 'tblCaption', 'tblDescription', 'tblPrChange'].includes(ch.localName)
+  );
+  if (anchor) {
+    tblPr.insertBefore(tblCellMar, anchor);
+  } else {
+    tblPr.appendChild(tblCellMar);
   }
 }
 
@@ -363,14 +494,10 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
     if (!txt) continue;
 
     if (txt.includes('Axis Bank Limited, a company incorporated')) {
-      replaceInParagraph(p, 'Axis Bank Limited', bankName);
-      if (bankRegOffice) {
-        replaceInParagraph(
-          p,
-          '‘Trishul’, 3rd Floor, Opposite Samartheshwar Temple, Law Garden, Ellis Bridge, Ahmedabad – 380 006',
-          bankRegOffice
-        );
-      }
+      replaceInParagraph(p, 'Axis Bank Limited', bankName, { bold: true });
+      const defaultRegOffice =
+        '‘Trishul’, 3rd Floor, Opposite Samartheshwar Temple, Law Garden, Ellis Bridge, Ahmedabad – 380 006';
+      replaceInParagraph(p, defaultRegOffice, bankRegOffice || defaultRegOffice, { bold: true });
     }
 
     // Conditional Section 180(1)(a) Companies Act clause
@@ -384,47 +511,75 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
   // 2. Tables: Schedule I, Schedule II, Schedule III
   const tables = Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'));
   for (const tbl of tables) {
+    ensureTableCellPadding(doc, tbl);
     const rows = getTableRows(tbl);
     if (rows.length === 0) continue;
     const headerTxt = getParagraphText(rows[0]);
 
     // Schedule I (Place, Date, Branch Address, Officer)
     if (headerTxt.includes('Particulars') && headerTxt.includes('Details')) {
-      if (rows[1]) setCellParagraphLines(doc, getRowCells(rows[1])[2], [depositPlace]);
-      if (rows[2]) setCellParagraphLines(doc, getRowCells(rows[2])[2], [depositDateFormatted]);
-      if (rows[3]) setCellParagraphLines(doc, getRowCells(rows[3])[2], [bankBranchAddress]);
-      if (rows[4]) setCellParagraphLines(doc, getRowCells(rows[4])[2], [officerFull]);
+      if (rows[1]) setCellParagraphLines(doc, getRowCells(rows[1])[2], [[{ text: depositPlace, bold: true }]]);
+      if (rows[2]) setCellParagraphLines(doc, getRowCells(rows[2])[2], [[{ text: depositDateFormatted, bold: true }]]);
+      if (rows[3]) setCellParagraphLines(doc, getRowCells(rows[3])[2], [[{ text: bankBranchAddress, bold: true }]]);
+      if (rows[4]) setCellParagraphLines(doc, getRowCells(rows[4])[2], [[{ text: officerFull, bold: true }]]);
     }
 
     // Schedule II (Security Provider(s) & Authorized Person)
     if (headerTxt.includes('Title') && headerTxt.includes('Details')) {
       if (rows[1]) {
-        const spLines = formatPartyLines(securityProviders);
+        const spLines = formatPartyLines(securityProviders).map((line) => [{ text: line, bold: true }]);
         setCellParagraphLines(doc, getRowCells(rows[1])[2], spLines);
       }
       if (rows[2]) {
-        const authPersonText = s2.hasAuthorizedPerson === 'Yes'
-          ? [
-              `${(s2.authorizedPersonName || '').trim()}${s2.authorizedPersonAge ? `, Age About ${s2.authorizedPersonAge}` : ''}`,
-              s2.authorizedPersonAddress ? `Residing at : ${s2.authorizedPersonAddress.trim()}` : '',
-            ].filter(Boolean)
-          : ['NA'];
-        setCellParagraphLines(doc, getRowCells(rows[2])[2], authPersonText);
-      }
-      if (rows[3]) {
-        const authDetailsText = s2.hasAuthorizedPerson === 'Yes'
+        const authPersonLines = s2.hasAuthorizedPerson === 'Yes'
           ? [
               [
-                s2.authorizationType && s2.authorizationType !== 'NA' ? s2.authorizationType : '',
-                s2.poaNumber ? `POA No. ${s2.poaNumber}` : '',
-                s2.poaDate ? `dated ${formatDateDDMMYYYY(s2.poaDate)}` : '',
-                s2.resolutionNumber ? `Resolution No. ${s2.resolutionNumber}` : '',
-                s2.resolutionDate ? `dated ${formatDateDDMMYYYY(s2.resolutionDate)}` : '',
-              ].filter(Boolean).join(', '),
-              s2.authorizationDetails && s2.authorizationDetails !== 'NA' ? s2.authorizationDetails.trim() : '',
-            ].filter(Boolean)
+                { text: (s2.authorizedPersonName || '').trim(), bold: true },
+                ...(s2.authorizedPersonAge
+                  ? [{ text: ', Age About ', bold: false }, { text: String(s2.authorizedPersonAge).trim(), bold: true }]
+                  : []),
+              ].filter((seg) => seg.text),
+              ...(s2.authorizedPersonAddress?.trim()
+                ? [[{ text: 'Residing at : ', bold: false }, { text: s2.authorizedPersonAddress.trim(), bold: true }]]
+                : []),
+            ].filter((lineSegs) => lineSegs.length > 0)
           : ['NA'];
-        setCellParagraphLines(doc, getRowCells(rows[3])[2], authDetailsText.length ? authDetailsText : ['NA']);
+        setCellParagraphLines(doc, getRowCells(rows[2])[2], authPersonLines.length ? authPersonLines : ['NA']);
+      }
+      if (rows[3]) {
+        let authDetailsLines = ['NA'];
+        if (s2.hasAuthorizedPerson === 'Yes') {
+          const line1 = [];
+          const pushComma = () => {
+            if (line1.length > 0) line1.push({ text: ', ', bold: false });
+          };
+          if (s2.authorizationType && s2.authorizationType !== 'NA') {
+            line1.push({ text: String(s2.authorizationType).trim(), bold: true });
+          }
+          if (s2.poaNumber) {
+            pushComma();
+            line1.push({ text: 'POA No. ', bold: false }, { text: String(s2.poaNumber).trim(), bold: true });
+          }
+          if (s2.poaDate) {
+            pushComma();
+            line1.push({ text: 'dated ', bold: false }, { text: formatDateDDMMYYYY(s2.poaDate), bold: true });
+          }
+          if (s2.resolutionNumber) {
+            pushComma();
+            line1.push({ text: 'Resolution No. ', bold: false }, { text: String(s2.resolutionNumber).trim(), bold: true });
+          }
+          if (s2.resolutionDate) {
+            pushComma();
+            line1.push({ text: 'dated ', bold: false }, { text: formatDateDDMMYYYY(s2.resolutionDate), bold: true });
+          }
+          const lines = [];
+          if (line1.length > 0) lines.push(line1);
+          if (s2.authorizationDetails && s2.authorizationDetails !== 'NA') {
+            lines.push([{ text: s2.authorizationDetails.trim(), bold: true }]);
+          }
+          if (lines.length > 0) authDetailsLines = lines;
+        }
+        setCellParagraphLines(doc, getRowCells(rows[3])[2], authDetailsLines);
       }
     }
 
@@ -432,10 +587,14 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
     if (headerTxt.includes('S.No.') && headerTxt.includes('Terms')) {
       const bizAddr = borrowers.map((b) => b.businessAddress || b.registeredOfficeAddress || b.principalPlaceOfBusiness).find((x) => x?.trim()) || '';
       if (rows[1]) {
-        setCellParagraphLines(doc, getRowCells(rows[1])[2], formatPartyLines(borrowers));
+        setCellParagraphLines(doc, getRowCells(rows[1])[2], formatPartyLines(borrowers).map((line) => [{ text: line, bold: true }]));
       }
       if (rows[2]) {
-        setCellParagraphLines(doc, getRowCells(rows[2])[2], formatPartyLines(borrowers, { includeBusinessAddress: true, businessAddress: bizAddr }));
+        setCellParagraphLines(
+          doc,
+          getRowCells(rows[2])[2],
+          formatPartyLines(borrowers, { includeBusinessAddress: true, businessAddress: bizAddr }).map((line) => [{ text: line, bold: true }])
+        );
       }
 
       // Dynamic Facility Agreement rows (template rows 3 [restart] & 4 [continue] -> anchor at row 5)
@@ -474,12 +633,34 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         }
 
         const d = det.executionDate ? dayjs(det.executionDate) : null;
-        const dateDesc = d && d.isValid()
-          ? `the ${d.format('DD')} day of ${d.format('MMMM, YYYY')}`
-          : 'the ____ day of ________, ____';
+        const hasValidDate = Boolean(d && d.isValid());
         const facLabel = (det.facilityName || faGroup.facilityName || 'FACILITY').trim();
-        const autoDesc = `The ${facLabel} ${(det.agreementType || 'Facility Agreement').trim()} executed on ${dateDesc} at ${(det.executionPlace || depositPlace).trim()}, by and among ${(det.borrowerReferences || 'the Borrower and the Bank').trim()}.`;
-        setCellParagraphLines(doc, cells[2], [(det.agreementDescription || '').trim() || autoDesc]);
+        const agreementType = (det.agreementType || 'Facility Agreement').trim();
+        const execPlace = (det.executionPlace || depositPlace).trim();
+        const borrowerRefs = (det.borrowerReferences || 'the Borrower and the Bank').trim();
+        const faSegments = (det.agreementDescription || '').trim()
+          ? [{ text: det.agreementDescription.trim(), bold: true }]
+          : [
+              { text: 'The ', bold: false },
+              { text: facLabel, bold: true },
+              { text: ' ', bold: false },
+              { text: agreementType, bold: agreementType !== 'Facility Agreement' },
+              { text: ' executed on ', bold: false },
+              ...(hasValidDate
+                ? [
+                    { text: 'the ', bold: false },
+                    { text: d.format('DD'), bold: true },
+                    { text: ' day of ', bold: false },
+                    { text: d.format('MMMM, YYYY'), bold: true },
+                  ]
+                : [{ text: 'the ____ day of ________, ____', bold: false }]),
+              { text: ' at ', bold: false },
+              { text: execPlace, bold: true },
+              { text: ', by and among ', bold: false },
+              { text: borrowerRefs, bold: borrowerRefs !== 'the Borrower and the Bank' },
+              { text: '.', bold: false },
+            ];
+        setCellParagraphLines(doc, cells[2], [faSegments]);
 
         ensureRowCantSplit(doc, r);
         if (rowIdx < flatFaDetails.length - 1 && flatFaDetails.length <= 8) {
@@ -529,9 +710,17 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         const mappedRef = getSanctionRefByFacilityName(slGroup.associatedFacility);
         const refStr = (det.sanctionRefNo || slGroup.sanctionRefNo || mappedRef || '________').trim();
         const extra = det.additionalDetails ? ` ${det.additionalDetails.trim()}` : '';
-        const slDesc = (det.customDescription || '').trim() ||
-          `The Sanction Letter issued to the Borrower on the ${dStr} Sanction Ref No. ${refStr} by the bank.${extra}`;
-        setCellParagraphLines(doc, cells[2], [slDesc]);
+        const slSegments = (det.customDescription || '').trim()
+          ? [{ text: det.customDescription.trim(), bold: true }]
+          : [
+              { text: 'The Sanction Letter issued to the Borrower on the ', bold: false },
+              { text: dStr, bold: Boolean(det.sanctionDate) },
+              { text: ' Sanction Ref No. ', bold: false },
+              { text: refStr, bold: refStr !== '________' },
+              { text: ' by the bank.', bold: false },
+              ...(extra ? [{ text: extra, bold: true }] : []),
+            ];
+        setCellParagraphLines(doc, cells[2], [slSegments]);
 
         ensureRowCantSplit(doc, r);
         if (rowIdx < flatSlDetails.length - 1 && flatSlDetails.length <= 8) {
@@ -557,26 +746,34 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         const facName = (matched?.facilityName || fac.facilityName || '').trim() || 'Facility';
         const rawAmt = Number(String(fac.facilityAmount || 0).replace(/[^0-9.-]/g, '')) || 0;
         totalAmount += rawAmt;
-        setCellParagraphLines(doc, cells[1], [facName]);
-        setCellParagraphLines(doc, cells[2], [`${formatIndianAmount(rawAmt)}/- (${numberToIndianRupeesWords(rawAmt)})`]);
+        setCellParagraphLines(doc, cells[1], [[{ text: facName, bold: true }]]);
+        setCellParagraphLines(doc, cells[2], [[{ text: `${formatIndianAmount(rawAmt)}/- (${numberToIndianRupeesWords(rawAmt)})`, bold: true }]]);
         ensureRowCantSplit(doc, r);
         tbl.insertBefore(r, totalRowAnchor);
       });
 
       // Total row (Row 10)
       setCellParagraphLines(doc, getRowCells(totalRowAnchor)[2], [
-        `${formatIndianAmount(totalAmount)}/-`,
-        `(${numberToIndianRupeesWords(totalAmount)})`,
+        [{ text: `${formatIndianAmount(totalAmount)}/-`, bold: true }],
+        [{ text: `(${numberToIndianRupeesWords(totalAmount)})`, bold: true }],
       ]);
 
       // Row 11: Authorizations & Clearances
       if (rows[11]) {
         const authClearances = s3.authorizationsApplicable === 'Yes'
           ? [
-              s3.authorizationDescription && s3.authorizationDescription !== 'NA' ? s3.authorizationDescription.trim() : '',
-              s3.section281Details ? `Sec 281: ${s3.section281Details.trim()}` : '',
-              s3.nocDetails ? `NOC: ${s3.nocDetails.trim()}` : '',
-              s3.otherApprovals ? s3.otherApprovals.trim() : '',
+              s3.authorizationDescription && s3.authorizationDescription !== 'NA'
+                ? [{ text: s3.authorizationDescription.trim(), bold: true }]
+                : null,
+              s3.section281Details
+                ? [{ text: 'Sec 281: ', bold: false }, { text: s3.section281Details.trim(), bold: true }]
+                : null,
+              s3.nocDetails
+                ? [{ text: 'NOC: ', bold: false }, { text: s3.nocDetails.trim(), bold: true }]
+                : null,
+              s3.otherApprovals?.trim()
+                ? [{ text: s3.otherApprovals.trim(), bold: true }]
+                : null,
             ].filter(Boolean)
           : ['NA'];
         setCellParagraphLines(doc, getRowCells(rows[11])[2], authClearances.length ? authClearances : ['NA']);
@@ -584,10 +781,15 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
 
       // Row 12: Ranking of Security Interest
       if (rows[12]) {
-        const rankText = s3.rankingDescription?.trim()
-          ? `${s3.rankingOfSecurityInterest || 'First'} - ${s3.rankingDescription.trim()}`
-          : (s3.rankingOfSecurityInterest || 'First');
-        setCellParagraphLines(doc, getRowCells(rows[12])[2], [rankText]);
+        const rankLabel = s3.rankingOfSecurityInterest || 'First';
+        const rankSegs = s3.rankingDescription?.trim()
+          ? [
+              { text: rankLabel, bold: true },
+              { text: ' - ', bold: false },
+              { text: s3.rankingDescription.trim(), bold: true },
+            ]
+          : [{ text: rankLabel, bold: true }];
+        setCellParagraphLines(doc, getRowCells(rows[12])[2], [rankSegs]);
       }
     }
   }
@@ -607,12 +809,13 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
     }
 
     const docsToRender = titleDocs.length > 0 ? titleDocs : [{ documentType: 'Registered Sale Deed' }];
+    const hasAutoNumbering = Boolean(tplDocP.getElementsByTagNameNS(W_NS, 'numPr')[0]);
     docsToRender.forEach((td, idx) => {
       const p = tplDocP.cloneNode(true);
-      const desc = td.manualDescriptionOverride && td.customDescription?.trim()
-        ? td.customDescription.trim()
-        : buildTitleDocumentDescription(td);
-      setParagraphSingleText(doc, p, `${idx + 1}. ${desc}`);
+      const segments = hasAutoNumbering
+        ? buildTitleDocumentSegments(td)
+        : [{ text: `(${idx + 1}) `, bold: false }, ...buildTitleDocumentSegments(td)];
+      setParagraphStyledRuns(doc, p, segments);
       body.insertBefore(p, anchor5);
     });
   }
@@ -645,10 +848,8 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
       }
       if (tplDescP) {
         const pDesc = tplDescP.cloneNode(true);
-        const propDesc = prop.manualDescriptionOverride && prop.completePropertyDescription?.trim()
-          ? prop.completePropertyDescription.trim()
-          : ((prop.completePropertyDescription || '').trim() || buildMoePropertyDescription(prop));
-        setParagraphSingleText(doc, pDesc, propDesc);
+        const propSegments = buildMoePropertySegments(prop);
+        setParagraphStyledRuns(doc, pDesc, propSegments);
         body.insertBefore(pDesc, anchor6);
       }
       if (tplBoundHeadP) {
@@ -657,25 +858,48 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
       const b = prop.boundaries || {};
       if (tplEastNorthP) {
         const pEN = tplEastNorthP.cloneNode(true);
-        setParagraphSingleText(doc, pEN, `East  : ${(b.east || '—').trim()}              North  : ${(b.north || '—').trim()}`);
+        const eastVal = (b.east || '').trim();
+        const northVal = (b.north || '').trim();
+        setParagraphStyledRuns(doc, pEN, [
+          { text: 'East  : ', bold: false },
+          { text: eastVal || '—', bold: Boolean(eastVal) },
+          { text: '              North  : ', bold: false },
+          { text: northVal || '—', bold: Boolean(northVal) },
+        ]);
         body.insertBefore(pEN, anchor6);
       }
       if (tplWestSouthP) {
         const pWS = tplWestSouthP.cloneNode(true);
-        setParagraphSingleText(doc, pWS, `West  : ${(b.west || '—').trim()}              South  : ${(b.south || '—').trim()}`);
+        const westVal = (b.west || '').trim();
+        const southVal = (b.south || '').trim();
+        setParagraphStyledRuns(doc, pWS, [
+          { text: 'West  : ', bold: false },
+          { text: westVal || '—', bold: Boolean(westVal) },
+          { text: '              South  : ', bold: false },
+          { text: southVal || '—', bold: Boolean(southVal) },
+        ]);
         body.insertBefore(pWS, anchor6);
       }
       if (tplRightsP) {
         const pRights = tplRightsP.cloneNode(true);
-        const rightsParts = [];
-        if (prop.commonAreaRights !== false) rightsParts.push('the right to use common areas of the building');
-        if (prop.waterFacilities !== false) rightsParts.push('the right to use water closet');
-        if (prop.drainage !== false) rightsParts.push('drainage, lavatories and other conveniences and facilities, amenities');
-        if (prop.easementRights !== false) rightsParts.push('easementary rights');
-        if (prop.fixturesAndFittings !== false) rightsParts.push('all fixtures and fittings, both present and future');
-        if (prop.otherPropertyRights?.trim()) rightsParts.push(prop.otherPropertyRights.trim());
-        if (rightsParts.length > 0) {
-          setParagraphSingleText(doc, pRights, `together with ${rightsParts.join(', ')}.`);
+        const rightsSegments = [];
+        const addRight = (txt, isBold = false) => {
+          if (rightsSegments.length === 0) {
+            rightsSegments.push({ text: 'together with ', bold: false });
+          } else {
+            rightsSegments.push({ text: ', ', bold: false });
+          }
+          rightsSegments.push({ text: txt, bold: isBold });
+        };
+        if (prop.commonAreaRights !== false) addRight('the right to use common areas of the building');
+        if (prop.waterFacilities !== false) addRight('the right to use water closet');
+        if (prop.drainage !== false) addRight('drainage, lavatories and other conveniences and facilities, amenities');
+        if (prop.easementRights !== false) addRight('easementary rights');
+        if (prop.fixturesAndFittings !== false) addRight('all fixtures and fittings, both present and future');
+        if (prop.otherPropertyRights?.trim()) addRight(prop.otherPropertyRights.trim(), true);
+        if (rightsSegments.length > 0) {
+          rightsSegments.push({ text: '.', bold: false });
+          setParagraphStyledRuns(doc, pRights, rightsSegments);
           body.insertBefore(pRights, anchor6);
         }
       }
@@ -693,7 +917,7 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
             `(${idx + 1}) ${ch.chargeHolderName || 'Charge Holder'} — ${ch.natureOfCharge || 'Charge'}${ch.registrationNo ? ` (Reg No. ${ch.registrationNo}${ch.registrationDate ? ` dated ${formatDateDDMMYYYY(ch.registrationDate)}` : ''})` : ''}${ch.outstandingDetails ? ` | ${ch.outstandingDetails}` : ''}`
           )
           .join('\n');
-        setParagraphSingleText(doc, p, chargeSummary);
+        setParagraphStyledRuns(doc, p, [{ text: chargeSummary, bold: true }]);
       }
     }
   }
@@ -748,24 +972,24 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
 
     if (txt.includes('(1) PREMSHANKAR LALMANI MAURYA')) {
       if (txt.includes('1.___________________________')) {
-        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name);
+        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name, { bold: true });
       } else {
         currentSpPhotoIdx = 0;
-        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name);
+        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name, { bold: true });
       }
     }
 
     if (txt.includes('(2) HEMADEVI PREMSHANKAR MAURYA')) {
       if (txt.includes('2.___________________________')) {
         if (sp2Name) {
-          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name);
+          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name, { bold: true });
         } else {
           setParagraphSingleText(doc, p, '');
         }
       } else {
         currentSpPhotoIdx = 1;
         if (sp2Name) {
-          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name);
+          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name, { bold: true });
         } else {
           setParagraphSingleText(doc, p, '');
         }
@@ -780,11 +1004,19 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
       }
     }
 
-    replaceInParagraph(p, 'Mr. Pritesh Mahla - Manager', officerFull);
-    replaceInParagraph(p, 'For, Axis Bank Ltd', `For, ${bankShortName}`);
+    replaceInParagraph(p, 'Mr. Pritesh Mahla - Manager', officerFull, { bold: true });
+    replaceInParagraph(p, 'For, Axis Bank Ltd', `For, ${bankShortName}`, { bold: true });
 
     if (txt.includes('Dated this') && txt.includes('day of')) {
-      setParagraphSingleText(doc, p, `Dated this ${execDay} day of ${execMonth} ${execYear}`);
+      const hasExecDate = Boolean(execDate && dayjs(execDate).isValid());
+      setParagraphStyledRuns(doc, p, [
+        { text: 'Dated this ', bold: false },
+        { text: execDay, bold: hasExecDate },
+        { text: ' day of ', bold: false },
+        { text: execMonth, bold: hasExecDate },
+        { text: ' ', bold: false },
+        { text: execYear, bold: true },
+      ]);
     }
   }
 
