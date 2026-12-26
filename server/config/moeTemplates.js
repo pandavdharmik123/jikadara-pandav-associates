@@ -81,7 +81,54 @@ export function formatIndianAmount(val) {
   return num.toLocaleString('en-IN');
 }
 
-export function buildTitleDocumentDescription(doc = {}) {
+export const TITLE_DOCUMENT_DEFAULT_RR = {
+  'Registered Sale Deed': 'alongwith its RR',
+  'Sale Deed (Sub Registrar)': 'along with Original Registration Receipt, And Index-II',
+  'No Due Certificate': '',
+  'Registered Release Deed': 'alongwith its RR',
+  'Registered Agreement to Sale': 'along with RR and Index',
+  NOC: '',
+  'Reconveyance Deed': 'alongwith its RR',
+  'NOC/NDC': '',
+  'Cancellation of Lease Deed': 'along with Original Registration Receipt, And Index-II',
+  'Notarized Sale Agreement': '',
+  'Correction Deed': 'along with RR and Index',
+  'Power of Attorney': '',
+  Other: '',
+};
+
+export const TITLE_DOCUMENT_TYPES = Object.keys(TITLE_DOCUMENT_DEFAULT_RR);
+
+const DEFAULT_RR_SET = new Set(Object.values(TITLE_DOCUMENT_DEFAULT_RR));
+
+export function getDefaultRrForDocumentType(documentType) {
+  return TITLE_DOCUMENT_DEFAULT_RR[documentType] ?? '';
+}
+
+export function isDefaultRrValue(val) {
+  return DEFAULT_RR_SET.has(String(val || '').trim());
+}
+
+function pushSegment(segments, text, bold = false) {
+  if (!text) return;
+  const last = segments[segments.length - 1];
+  if (last && last.bold === bold) {
+    last.text += text;
+  } else {
+    segments.push({ text, bold });
+  }
+}
+
+function cleanTrailDot(str) {
+  return String(str || '').trim().replace(/\.+$/, '');
+}
+
+/**
+ * Returns [{ text, bold }] segments for Schedule IV Title Documents so both
+ * the form preview and DOCX generator render common text in normal weight and
+ * dynamic values in bold identically.
+ */
+export function buildTitleDocumentSegments(doc = {}) {
   const copyPrefix = doc.copyType === 'Certified Copy' ? 'Certified Copy of ' : 'Original ';
   const docType = doc.documentType || 'Registered Sale Deed';
   const regNo = (doc.registrationNo || '').trim();
@@ -91,32 +138,229 @@ export function buildTitleDocumentDescription(doc = {}) {
   const executedBy = (doc.executedBy || '').trim();
   const executedInFavourOf = (doc.executedInFavourOf || '').trim();
   const poaHolder = (doc.poaHolder || '').trim();
-  const rrSuffix = doc.rrDetails ? ` ${doc.rrDetails.trim()}` : '';
+  const subRegistrarOffice = (doc.subRegistrarOffice || '').trim() || 'Sub Registrar Surat';
+  const remarks = (doc.remarks || '').trim();
+
+  const hasCustomRr = doc.rrDetails !== undefined;
+  const rawRr = hasCustomRr ? (doc.rrDetails || '').trim() : getDefaultRrForDocumentType(docType);
+  const rrClean = cleanTrailDot(rawRr);
+  const rrPart = rrClean ? ` ${rrClean}` : '';
 
   const regPart = oldReg ? `${regNo} (Old Reg. No. ${oldReg})` : regNo;
   const datePart = oldDate ? `${docDate} (Old Date: ${oldDate})` : docDate;
-  const poaPart = poaHolder ? ` Through their power of attorney holder ${poaHolder}` : '';
+  const numberDateText = [regPart, datePart ? `dated ${datePart}` : ''].filter(Boolean).join(' ').trim();
+
+  const segments = [];
+
+  if (doc.manualDescriptionOverride && (doc.customDescription || '').trim()) {
+    pushSegment(segments, doc.customDescription.trim(), true);
+    return segments;
+  }
+
+  if (docType === 'No Due Certificate') {
+    pushSegment(segments, copyPrefix, false);
+    pushSegment(segments, 'NO Due Certificate', true);
+    if (executedBy) {
+      pushSegment(segments, ' to be issued by ', false);
+      pushSegment(segments, executedBy, true);
+    }
+    if (remarks) pushSegment(segments, ` - ${remarks}`, false);
+    pushSegment(segments, '.', false);
+    return segments;
+  }
 
   if (docType === 'NOC') {
-    return `${executedBy ? `NOC From ${executedBy}` : 'NOC'}${doc.remarks ? ` - ${doc.remarks}` : ''}`.trim();
+    if (doc.copyType === 'Certified Copy') pushSegment(segments, 'Certified Copy of ', false);
+    pushSegment(segments, 'NOC', false);
+    if (executedBy) {
+      pushSegment(segments, ' for ', false);
+      pushSegment(segments, executedBy, true);
+    }
+    if (remarks) pushSegment(segments, ` - ${remarks}`, false);
+    return segments;
   }
+
+  if (docType === 'NOC/NDC') {
+    pushSegment(segments, 'NOC/NDC issued by ', false);
+    if (executedBy) pushSegment(segments, executedBy, true);
+    if (remarks) pushSegment(segments, ` - ${remarks}`, false);
+    return segments;
+  }
+
+  if (docType === 'Registered Release Deed') {
+    pushSegment(segments, `${copyPrefix}Reg. Release Deed`, false);
+    if (numberDateText) {
+      pushSegment(segments, ' No. ', false);
+      pushSegment(segments, numberDateText, true);
+    }
+    pushSegment(segments, ' to be executed by ', false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
+  }
+
+  if (docType === 'Registered Agreement to Sale') {
+    pushSegment(segments, `${copyPrefix}Registered Agreement to Sale executed by `, false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    if (numberDateText) {
+      pushSegment(segments, ' vide ', false);
+      pushSegment(segments, `Sr. No. ${numberDateText}`, true);
+    }
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
+  }
+
+  if (docType === 'Correction Deed') {
+    pushSegment(segments, `${copyPrefix}Correction deed executed by `, false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    if (numberDateText) {
+      pushSegment(segments, ' vide ', false);
+      pushSegment(segments, `Sr. No. ${numberDateText}`, true);
+    }
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
+  }
+
+  if (docType === 'Cancellation of Lease Deed') {
+    pushSegment(segments, `${copyPrefix}Cancellation of Lease Deed bearing `, false);
+    if (numberDateText) {
+      pushSegment(segments, 'No. ', false);
+      pushSegment(segments, numberDateText, true);
+      pushSegment(segments, ' ', false);
+    }
+    pushSegment(segments, `Registered in the office of ${subRegistrarOffice} executed in `, false);
+    pushSegment(segments, executedBy, true);
+    pushSegment(segments, ' to ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
+  }
+
   if (docType === 'Notarized Sale Agreement') {
-    return `${copyPrefix}Notarized Sale Agreement Serial No. ${regPart} dated ${datePart} executed by ${executedBy}${poaPart} in favour of ${executedInFavourOf}${rrSuffix}.`.replace(/\s+/g, ' ').trim();
+    pushSegment(segments, `${copyPrefix}Notarized Sale Agreement Serial No. `, false);
+    pushSegment(segments, numberDateText, true);
+    pushSegment(segments, ' executed by ', false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    if (rrPart) pushSegment(segments, `${rrPart}.`, false);
+    return segments;
   }
+
   if (docType === 'Reconveyance Deed') {
-    return `${copyPrefix}Reconveyance Deed No. ${regPart} dated ${datePart} executed by ${executedBy} in favour of ${executedInFavourOf}${rrSuffix || ' alongwith its RR'}.`.replace(/\s+/g, ' ').trim();
+    pushSegment(segments, `${copyPrefix}Reg. Reconveyance Deed No. `, false);
+    pushSegment(segments, numberDateText, true);
+    pushSegment(segments, ' executed by ', false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
   }
+
   if (docType === 'Power of Attorney') {
-    return `${copyPrefix}Power of Attorney No. ${regPart} dated ${datePart} executed by ${executedBy} in favour of ${executedInFavourOf}${rrSuffix}.`.replace(/\s+/g, ' ').trim();
+    pushSegment(segments, `${copyPrefix}Power of Attorney No. `, false);
+    pushSegment(segments, numberDateText, true);
+    pushSegment(segments, ' executed by ', false);
+    pushSegment(segments, executedBy, true);
+    pushSegment(segments, ' in favour of ', false);
+    pushSegment(segments, executedInFavourOf, true);
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
   }
+
   if (docType === 'Other') {
-    return (doc.remarks || `${copyPrefix}${regPart} dated ${datePart}`).trim();
+    if (remarks) {
+      pushSegment(segments, remarks, true);
+    } else {
+      pushSegment(segments, copyPrefix, false);
+      if (numberDateText) pushSegment(segments, numberDateText, true);
+      if (executedBy) {
+        pushSegment(segments, ' executed by ', false);
+        pushSegment(segments, executedBy, true);
+      }
+      if (executedInFavourOf) {
+        pushSegment(segments, ' in favour of ', false);
+        pushSegment(segments, executedInFavourOf, true);
+      }
+      if (rrPart) pushSegment(segments, `${rrPart}.`, false);
+    }
+    return segments;
   }
+
+  if (docType === 'Sale Deed (Sub Registrar)') {
+    const regDateParts = [
+      regPart ? `Registration No.: ${regPart}` : '',
+      datePart ? `Dated : ${datePart}` : '',
+    ].filter(Boolean).join(', ');
+    pushSegment(segments, `${copyPrefix}Sale Deed bearing `, false);
+    if (regDateParts) pushSegment(segments, regDateParts, true);
+    pushSegment(segments, ` Registered in the office of ${subRegistrarOffice} executed in favour of `, false);
+    pushSegment(segments, executedInFavourOf, true);
+    pushSegment(segments, ' Executed by ', false);
+    pushSegment(segments, executedBy, true);
+    if (poaHolder) {
+      pushSegment(segments, ' Through their power of attorney holder ', false);
+      pushSegment(segments, poaHolder, true);
+    }
+    pushSegment(segments, `${rrPart}.`, false);
+    return segments;
+  }
+
   // Registered Sale Deed (default)
-  return `${copyPrefix}Reg. Sale Deed No. ${regPart} dated ${datePart} executed by ${executedBy}${poaPart} in favour of ${executedInFavourOf}${rrSuffix || ' alongwith its RR'}.`.replace(/\s+/g, ' ').trim();
+  pushSegment(segments, `${copyPrefix}Reg. Sale Deed No. `, false);
+  pushSegment(segments, numberDateText, true);
+  pushSegment(segments, ' executed by ', false);
+  pushSegment(segments, executedBy, true);
+  if (poaHolder) {
+    pushSegment(segments, ' Through their power of attorney holder ', false);
+    pushSegment(segments, poaHolder, true);
+  }
+  pushSegment(segments, ' in favour of ', false);
+  pushSegment(segments, executedInFavourOf, true);
+  pushSegment(segments, `${rrPart}.`, false);
+  return segments;
 }
 
-export function buildMoePropertyDescription(prop = {}) {
+export function buildTitleDocumentDescription(doc = {}) {
+  return buildTitleDocumentSegments(doc)
+    .map((s) => s.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildMoePropertySegments(prop = {}) {
+  if ((prop.completePropertyDescription || '').trim()) {
+    return [{ text: prop.completePropertyDescription.trim(), bold: false }];
+  }
+
   const propType = (prop.propertyType || 'residential house property').trim();
   const plotNo = (prop.plotNo || '').trim();
   const houseNo = (prop.houseFlatUnitNo || '').trim();
@@ -130,27 +374,73 @@ export function buildMoePropertyDescription(prop = {}) {
   const propArea = (prop.propertyArea || '').trim();
   const areaUnit = (prop.areaUnit || 'Sq. Yards').trim();
 
-  const parts = [`All that ${propType}`];
-  if (houseNo) parts.push(`bearing ${houseNo}`);
-  if (plotNo) parts.push(`constructed upon Plot No. ${plotNo},`);
-  if (society) parts.push(`out of the plots situated in the society known as "${society}",`);
-  if (landArea) parts.push(`planned on the non-agricultural land admeasuring ${landArea}`);
-  if (surveyNo || blockNo) {
-    const s = [
-      surveyNo ? `Revenue Survey Nos. ${surveyNo}` : '',
-      blockNo ? `Block No. ${blockNo}` : '',
-    ].filter(Boolean).join(', ');
-    parts.push(`bearing ${s},`);
+  const segments = [];
+  pushSegment(segments, 'All that ', false);
+  pushSegment(segments, propType, false);
+  if (houseNo) {
+    pushSegment(segments, ' bearing ', false);
+    pushSegment(segments, houseNo, false);
   }
-  const loc = [
-    village ? `situated at Moje Village ${village}` : '',
-    taluka ? `Sub-District Taluka ${taluka}` : '',
-    district ? `District ${district}` : '',
-  ].filter(Boolean).join(', ');
-  if (loc) parts.push(`${loc},`);
-  if (propArea) parts.push(`having an area of ${propArea} ${areaUnit},`);
-  parts.push('together with all internal and external rights, easements, and appurtenances attached thereto in its entirety.');
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  if (plotNo) {
+    pushSegment(segments, ' constructed upon Plot No. ', false);
+    pushSegment(segments, plotNo, false);
+    pushSegment(segments, ',', false);
+  }
+  if (society) {
+    pushSegment(segments, ' out of the plots situated in the society known as "', false);
+    pushSegment(segments, society, false);
+    pushSegment(segments, '",', false);
+  }
+  if (landArea) {
+    pushSegment(segments, ' planned on the non-agricultural land admeasuring ', false);
+    pushSegment(segments, landArea, false);
+  }
+  if (surveyNo || blockNo) {
+    pushSegment(segments, ' bearing ', false);
+    if (surveyNo) {
+      pushSegment(segments, 'Revenue Survey Nos. ', false);
+      pushSegment(segments, surveyNo, false);
+      if (blockNo) pushSegment(segments, ', ', false);
+    }
+    if (blockNo) {
+      pushSegment(segments, 'Block No. ', false);
+      pushSegment(segments, blockNo, false);
+    }
+    pushSegment(segments, ',', false);
+  }
+  if (village || taluka || district) {
+    pushSegment(segments, ' ', false);
+    const locEntries = [
+      village ? ['situated at Moje Village ', village] : null,
+      taluka ? ['Sub-District Taluka ', taluka] : null,
+      district ? ['District ', district] : null,
+    ].filter(Boolean);
+    locEntries.forEach(([label, val], idx) => {
+      if (idx > 0) pushSegment(segments, ', ', false);
+      pushSegment(segments, label, false);
+      pushSegment(segments, val, false);
+    });
+    pushSegment(segments, ',', false);
+  }
+  if (propArea) {
+    pushSegment(segments, ' having an area of ', false);
+    pushSegment(segments, `${propArea} ${areaUnit}`, false);
+    pushSegment(segments, ',', false);
+  }
+  pushSegment(
+    segments,
+    ' together with all internal and external rights, easements, and appurtenances attached thereto in its entirety.',
+    false
+  );
+  return segments;
+}
+
+export function buildMoePropertyDescription(prop = {}) {
+  return buildMoePropertySegments(prop)
+    .map((s) => s.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export const MOE_SECTIONS = [
