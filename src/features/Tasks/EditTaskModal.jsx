@@ -217,6 +217,9 @@ export default function EditTaskModal({ visible, task, onClose }) {
                 size="large"
                 format="DD/MM/YYYY hh:mm A"
                 allowClear
+                onChange={(val) => {
+                  form.setFieldsValue({ rrDate: val ? val.startOf('day') : null });
+                }}
               />
             </Form.Item>
           </Col>
