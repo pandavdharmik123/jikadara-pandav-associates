@@ -64,6 +64,7 @@ import {
   getDefaultRrForDocumentType,
   isDefaultRrValue,
   numberToIndianRupeesWords,
+  syncBorrowersFromSecurityProviders,
   validateMoeFormData,
 } from './utils/moeHelpers';
 import LegalTranslateField from '../AITranslator/LegalTranslateField';
@@ -448,6 +449,20 @@ export default function MortgageFilingPage({ currentAccentColor }) {
     }));
   };
 
+  const updateSecurityProviders = (updater) => {
+    updateForm((prev) => {
+      const prevSps = prev?.schedule2?.securityProviders || [];
+      const nextSps = typeof updater === 'function' ? updater(prevSps) : updater;
+      const prevBorrowers = prev?.schedule3?.borrowers || [];
+      const nextBorrowers = syncBorrowersFromSecurityProviders(prevSps, nextSps, prevBorrowers);
+      return {
+        ...prev,
+        schedule2: { ...(prev?.schedule2 || {}), securityProviders: nextSps },
+        schedule3: { ...(prev?.schedule3 || {}), borrowers: nextBorrowers },
+      };
+    });
+  };
+
   const handleAddFacility = (initialFacilityName = '') => {
     updateForm((prev) => {
       const place = prev?.schedule1?.depositPlace || 'SURAT';
@@ -537,6 +552,18 @@ export default function MortgageFilingPage({ currentAccentColor }) {
       const finalArr = arrayKey === 'titleDocuments'
         ? arr.map((it, i) => ({ ...it, serialNo: String(i + 1) }))
         : arr;
+      if (sectionKey === 'schedule2' && arrayKey === 'securityProviders') {
+        const nextBorrowers = syncBorrowersFromSecurityProviders(
+          prev?.schedule2?.securityProviders || [],
+          finalArr,
+          prev?.schedule3?.borrowers || []
+        );
+        return {
+          ...prev,
+          schedule2: { ...prev.schedule2, securityProviders: finalArr },
+          schedule3: { ...(prev?.schedule3 || {}), borrowers: nextBorrowers },
+        };
+      }
       return {
         ...prev,
         [sectionKey]: { ...prev[sectionKey], [arrayKey]: finalArr },
@@ -766,7 +793,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                     <Button size="small" icon={<ArrowUp size={12} />} disabled={idx === 0} onClick={() => moveItem('schedule2', 'securityProviders', idx, -1)} />
                     <Button size="small" icon={<ArrowDown size={12} />} disabled={idx === sps.length - 1} onClick={() => moveItem('schedule2', 'securityProviders', idx, 1)} />
                     {sps.length > 1 && (
-                      <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSchedule('schedule2', { securityProviders: sps.filter((_, i) => i !== idx) })} />
+                      <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSecurityProviders((prevSps) => prevSps.filter((_, i) => i !== idx))} />
                     )}
                   </Space>
                 }
@@ -777,9 +804,8 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                       <Input
                         value={sp.fullName}
                         onChange={(e) => {
-                          const next = [...sps];
-                          next[idx] = { ...next[idx], fullName: e.target.value };
-                          updateSchedule('schedule2', { securityProviders: next });
+                          const val = e.target.value;
+                          updateSecurityProviders((prevSps) => prevSps.map((item, i) => (i === idx ? { ...item, fullName: val } : item)));
                         }}
                       />
                     </Field>
@@ -789,9 +815,8 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                       <Input
                         value={sp.age}
                         onChange={(e) => {
-                          const next = [...sps];
-                          next[idx] = { ...next[idx], age: e.target.value };
-                          updateSchedule('schedule2', { securityProviders: next });
+                          const val = e.target.value;
+                          updateSecurityProviders((prevSps) => prevSps.map((item, i) => (i === idx ? { ...item, age: val } : item)));
                         }}
                       />
                     </Field>
@@ -802,9 +827,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                         style={{ width: '100%' }}
                         value={sp.personType}
                         onChange={(val) => {
-                          const next = [...sps];
-                          next[idx] = { ...next[idx], personType: val };
-                          updateSchedule('schedule2', { securityProviders: next });
+                          updateSecurityProviders((prevSps) => prevSps.map((item, i) => (i === idx ? { ...item, personType: val } : item)));
                         }}
                         options={['Individual', 'Company', 'Partnership', 'Other'].map((v) => ({ value: v, label: v }))}
                       />
@@ -816,9 +839,8 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                         rows={2}
                         value={sp.residentialAddress}
                         onChange={(e) => {
-                          const next = [...sps];
-                          next[idx] = { ...next[idx], residentialAddress: e.target.value };
-                          updateSchedule('schedule2', { securityProviders: next });
+                          const val = e.target.value;
+                          updateSecurityProviders((prevSps) => prevSps.map((item, i) => (i === idx ? { ...item, residentialAddress: val } : item)));
                         }}
                       />
                     </Field>
@@ -829,9 +851,10 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             <Button
               type="dashed"
               icon={<Plus size={14} />}
-              onClick={() => updateSchedule('schedule2', {
-                securityProviders: [...sps, { id: `sp-${Date.now()}`, fullName: '', age: 'Adult', residentialAddress: sps[0]?.residentialAddress || '', personType: 'Individual' }],
-              })}
+              onClick={() => updateSecurityProviders((prevSps) => [
+                ...prevSps,
+                { id: `sp-${Date.now()}`, fullName: '', age: 'Adult', residentialAddress: prevSps[0]?.residentialAddress || '', personType: 'Individual' },
+              ])}
             >
               Add Security Provider
             </Button>
@@ -907,22 +930,22 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                 <Row gutter={[12, 10]}>
                   <Col xs={24} sm={12}>
                     <Field label="Borrower Full Name" required>
-                      <Input value={br.fullName} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], fullName: e.target.value }; updateSchedule('schedule3', { borrowers: next }); }} />
+                      <Input value={br.fullName} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], fullName: e.target.value, manuallyEdited: true }; updateSchedule('schedule3', { borrowers: next }); }} />
                     </Field>
                   </Col>
                   <Col xs={12} sm={6}>
                     <Field label="Age">
-                      <Input value={br.age} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], age: e.target.value }; updateSchedule('schedule3', { borrowers: next }); }} />
+                      <Input value={br.age} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], age: e.target.value, manuallyEdited: true }; updateSchedule('schedule3', { borrowers: next }); }} />
                     </Field>
                   </Col>
                   <Col xs={12} sm={6}>
                     <Field label="Type">
-                      <Select style={{ width: '100%' }} value={br.borrowerType} onChange={(val) => { const next = [...borrowers]; next[idx] = { ...next[idx], borrowerType: val }; updateSchedule('schedule3', { borrowers: next }); }} options={['Individual', 'Company', 'Partnership', 'Proprietorship'].map((v) => ({ value: v, label: v }))} />
+                      <Select style={{ width: '100%' }} value={br.borrowerType} onChange={(val) => { const next = [...borrowers]; next[idx] = { ...next[idx], borrowerType: val, manuallyEdited: true }; updateSchedule('schedule3', { borrowers: next }); }} options={['Individual', 'Company', 'Partnership', 'Proprietorship'].map((v) => ({ value: v, label: v }))} />
                     </Field>
                   </Col>
                   <Col xs={24}>
                     <Field label="Residential Address">
-                      <Input value={br.residentialAddress} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], residentialAddress: e.target.value }; updateSchedule('schedule3', { borrowers: next }); }} />
+                      <Input value={br.residentialAddress} onChange={(e) => { const next = [...borrowers]; next[idx] = { ...next[idx], residentialAddress: e.target.value, manuallyEdited: true }; updateSchedule('schedule3', { borrowers: next }); }} />
                     </Field>
                   </Col>
                   <Col xs={24}>
@@ -933,9 +956,20 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                 </Row>
               </Card>
             ))}
-            <Button type="dashed" icon={<Plus size={14} />} onClick={() => updateSchedule('schedule3', { borrowers: [...borrowers, { id: `br-${Date.now()}`, fullName: '', age: 'Adult', residentialAddress: '', businessAddress: '', borrowerType: 'Individual' }] })}>
-              Add Borrower
-            </Button>
+            <Space wrap>
+              <Button type="dashed" icon={<Plus size={14} />} onClick={() => updateSchedule('schedule3', { borrowers: [...borrowers, { id: `br-${Date.now()}`, fullName: '', age: 'Adult', residentialAddress: '', businessAddress: '', borrowerType: 'Individual', manuallyEdited: true }] })}>
+                Add Borrower
+              </Button>
+              <Button
+                size="small"
+                icon={<Copy size={13} />}
+                onClick={() => updateSchedule('schedule3', {
+                  borrowers: syncBorrowersFromSecurityProviders(s2.securityProviders || [], s2.securityProviders || [], borrowers, { force: true }),
+                })}
+              >
+                Copy from Security Providers
+              </Button>
+            </Space>
 
             <div className="moe-subhead">B. Facilities (Agreement, Sanction &amp; Amount) ({facilities.length})</div>
             {facilities.map((fac, idx) => {
@@ -1353,6 +1387,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
 
       case 'schedule5': {
         const props = s5.properties || [];
+        const showStructuredPropertyFields = false;
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {props.map((prop, idx) => (
@@ -1364,16 +1399,20 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                 extra={props.length > 1 && <Button size="small" danger icon={<Trash2 size={12} />} onClick={() => updateSchedule('schedule5', { properties: props.filter((_, i) => i !== idx) })} />}
               >
                 <Row gutter={[12, 10]}>
-                  <Col xs={24} sm={12}><Field label="Property Type"><Input value={prop.propertyType} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], propertyType: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={24} sm={12}><Field label="Plot / House / Flat No."><Input value={prop.plotNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], plotNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={24}><Field label="Society / Building Name"><Input value={prop.societyBuildingName} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], societyBuildingName: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={12}><Field label="Land Area (N.A.)"><Input value={prop.landArea} placeholder="e.g. 29,138 Sq. Mts." onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], landArea: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={12}><Field label="Property Area"><Input value={prop.propertyArea} placeholder="e.g. 58.40" onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], propertyArea: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={12}><Field label="Revenue Survey No."><Input value={prop.revenueSurveyNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], revenueSurveyNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={12}><Field label="Block No."><Input value={prop.blockNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], blockNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={8}><Field label="Village / Moje"><Input value={prop.villageMoje} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], villageMoje: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={8}><Field label="Taluka"><Input value={prop.talukaSubDistrict} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], talukaSubDistrict: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
-                  <Col xs={8}><Field label="District"><Input value={prop.district} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], district: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                  {showStructuredPropertyFields && (
+                    <>
+                      <Col xs={24} sm={12}><Field label="Property Type"><Input value={prop.propertyType} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], propertyType: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={24} sm={12}><Field label="Plot / House / Flat No."><Input value={prop.plotNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], plotNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={24}><Field label="Society / Building Name"><Input value={prop.societyBuildingName} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], societyBuildingName: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={12}><Field label="Land Area (N.A.)"><Input value={prop.landArea} placeholder="e.g. 29,138 Sq. Mts." onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], landArea: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={12}><Field label="Property Area"><Input value={prop.propertyArea} placeholder="e.g. 58.40" onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], propertyArea: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={12}><Field label="Revenue Survey No."><Input value={prop.revenueSurveyNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], revenueSurveyNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={12}><Field label="Block No."><Input value={prop.blockNo} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], blockNo: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={8}><Field label="Village / Moje"><Input value={prop.villageMoje} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], villageMoje: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={8}><Field label="Taluka"><Input value={prop.talukaSubDistrict} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], talukaSubDistrict: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                      <Col xs={8}><Field label="District"><Input value={prop.district} onChange={(e) => { const next = [...props]; next[idx] = { ...next[idx], district: e.target.value }; updateSchedule('schedule5', { properties: next }); }} /></Field></Col>
+                    </>
+                  )}
 
                   <Col xs={24}>
                     <LegalTranslateField

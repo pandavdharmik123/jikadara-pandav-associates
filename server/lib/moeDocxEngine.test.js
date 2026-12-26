@@ -733,10 +733,22 @@ test('generateMoeDocx renders all dynamic fields in bold across schedules and ex
   expectBoldRun('a company incorporated', 'Custom Test Bank');
   expectBoldRun('a company incorporated', 'Custom Reg Office, Surat');
 
-  // Schedule II Authorized Person
+  // Schedule II Security Providers & Authorized Person (name bold, age & address normal)
+  expectBoldRun('(1) PANDAV YUG', '(1) PANDAV YUG');
+  const spAddrPara = paragraphs.find((node) => getCellText(node).includes('Age About 32, Residing at : Haridwar Soc, Surat'));
+  assert.ok(spAddrPara, 'Expected Security Provider age/address line');
+  assert.ok(getRunSegments(spAddrPara).every((s) => !s.bold), 'Security Provider age & address should be normal weight');
+
+  expectBoldRun('(1) Borrower Alpha', '(1) Borrower Alpha');
+  const brAddrPara = paragraphs.find((node) => getCellText(node).includes('Age About 35, Residing at : Surat'));
+  assert.ok(brAddrPara, 'Expected Borrower age/address line');
+  assert.ok(getRunSegments(brAddrPara).every((s) => !s.bold), 'Borrower age & address should be normal weight');
+
   expectBoldRun('Auth Holder, Age About 42', 'Auth Holder');
-  expectBoldRun('Auth Holder, Age About 42', '42');
-  expectBoldRun('Residing at : Vesu, Surat', 'Vesu, Surat');
+  const authLine1Segs = getRunSegments(paragraphs.find((node) => getCellText(node).includes('Auth Holder, Age About 42')));
+  assert.ok(authLine1Segs.some((s) => !s.bold && s.text.includes('42')), 'Authorized person age should be normal weight');
+  const authAddrPara = paragraphs.find((node) => getCellText(node).includes('Residing at : Vesu, Surat'));
+  assert.ok(authAddrPara && getRunSegments(authAddrPara).every((s) => !s.bold), 'Authorized person address should be normal weight');
   expectBoldRun('POA, POA No. 789', '789');
 
   // Schedule III Facility Agreement & Sanction Letter dynamic runs
@@ -745,13 +757,23 @@ test('generateMoeDocx renders all dynamic fields in bold across schedules and ex
   expectBoldRun('The Sanction Letter issued to the Borrower', '01 May 2026');
   expectBoldRun('The Sanction Letter issued to the Borrower', 'PH_PSL_FLOATING_BRE/31589475/RAC-ADAJAN ASC/ 26-27');
 
-  // Schedule V Property dynamic fields + Boundaries
-  expectBoldRun('All that residential flat', 'residential flat');
-  expectBoldRun('All that residential flat', 'Flat 101');
-  expectBoldRun('All that residential flat', 'Happy Home');
-  expectBoldRun('All that residential flat', '1200 Sq. Ft.');
-  expectBoldRun('East  : Road', 'Road');
-  expectBoldRun('West  : Flat 102', 'Flat 102');
+  // Schedule V Property description renders in normal text; Boundaries (East/West/North/South labels bold, values normal)
+  const flatPropPara = paragraphs.find((node) => getCellText(node).includes('All that residential flat'));
+  assert.ok(flatPropPara && getRunSegments(flatPropPara).every((s) => !s.bold), 'Schedule V property description should be normal weight');
+  expectBoldRun('East  : Road', 'East  : ');
+  expectBoldRun('East  : Road', 'North  : ');
+  expectBoldRun('West  : Flat 102', 'West  : ');
+  expectBoldRun('West  : Flat 102', 'South  : ');
+
+  const eastPara = paragraphs.find((node) => getCellText(node).includes('East  : Road'));
+  const eastSegs = getRunSegments(eastPara);
+  assert.ok(eastSegs.some((s) => !s.bold && s.text.includes('Road')), 'Boundary East value should be normal weight');
+  assert.ok(eastSegs.some((s) => !s.bold && s.text.includes('Garden')), 'Boundary North value should be normal weight');
+
+  const westPara = paragraphs.find((node) => getCellText(node).includes('West  : Flat 102'));
+  const westSegs = getRunSegments(westPara);
+  assert.ok(westSegs.some((s) => !s.bold && s.text.includes('Flat 102')), 'Boundary West value should be normal weight');
+  assert.ok(westSegs.some((s) => !s.bold && s.text.includes('Parking')), 'Boundary South value should be normal weight');
 
   // Schedule VI Existing charge
   expectBoldRun('SBI — Mortgage', 'SBI — Mortgage');
@@ -759,4 +781,56 @@ test('generateMoeDocx renders all dynamic fields in bold across schedules and ex
   // Execution Date
   expectBoldRun('Dated this 29 day of May 2026', '29');
   expectBoldRun('Dated this 29 day of May 2026', 'May');
+
+  // Complete Property Description under Immovable Property #1 prints in normal text (non-bold)
+  const customPropBuf = await generateMoeDocx({
+    schedule5: {
+      properties: [{
+        completePropertyDescription: 'All that immovable residential flat situated at Adajan, Surat.',
+        boundaries: { east: 'Road', west: 'Open Space', north: 'Plot 2', south: 'Society Road' },
+      }],
+    },
+  });
+  const customPropZip = await JSZip.loadAsync(customPropBuf);
+  const customPropDoc = new DOMParser().parseFromString(
+    await customPropZip.file('word/document.xml').async('string'),
+    'application/xml'
+  );
+  const customPropPara = Array.from(customPropDoc.getElementsByTagNameNS(W_NS, 'p')).find((node) =>
+    getCellText(node).includes('All that immovable residential flat situated at Adajan, Surat.')
+  );
+  assert.ok(customPropPara, 'Expected Schedule V custom property description paragraph');
+  assert.ok(
+    getRunSegments(customPropPara).every((s) => !s.bold),
+    'Schedule V Complete Property Description should render in normal text'
+  );
+});
+
+test('generateMoeDocx enforces Times New Roman consistently across document, styles, headers, footers, and numbering', async () => {
+  const buf = await generateMoeDocx({
+    schedule1: { depositPlace: 'SURAT' },
+    schedule2: { securityProviders: [{ fullName: 'DEMO USER', age: 'Adult', residentialAddress: 'SURAT' }] },
+    schedule3: {
+      borrowers: [{ fullName: 'DEMO USER', age: 'Adult', residentialAddress: 'SURAT' }],
+      facilities: [{ facilityName: 'POWER HOME BRE', facilityAmount: '500000' }],
+    },
+    schedule4: { titleDocuments: [{ documentType: 'Registered Sale Deed', registrationNo: '101', documentDate: '01-01-2025', executedBy: 'A', executedInFavourOf: 'B' }] },
+    schedule5: { properties: [{ completePropertyDescription: 'Property text', boundaries: { east: 'E', west: 'W', north: 'N', south: 'S' } }] },
+  });
+
+  const zip = await JSZip.loadAsync(buf);
+  const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+  const runs = Array.from(doc.getElementsByTagNameNS(W_NS, 'r'));
+  assert.ok(runs.length > 0);
+  runs.forEach((r, idx) => {
+    const rFonts = r.getElementsByTagNameNS(W_NS, 'rFonts')[0];
+    assert.ok(rFonts, `Run ${idx} should declare w:rFonts`);
+    assert.equal(rFonts.getAttribute('w:ascii'), 'Times New Roman');
+    assert.equal(rFonts.getAttribute('w:hAnsi'), 'Times New Roman');
+    assert.equal(rFonts.getAttribute('w:cs'), 'Times New Roman');
+    assert.ok(!rFonts.getAttribute('w:asciiTheme'));
+  });
+
+  const stylesXml = await zip.file('word/styles.xml').async('string');
+  assert.ok(!stylesXml.includes('Sitka') && !stylesXml.includes('Bookman') && !stylesXml.includes('Century Gothic') && !stylesXml.includes('Calibri'));
 });

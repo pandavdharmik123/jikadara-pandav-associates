@@ -354,19 +354,130 @@ function setRowKeepNext(doc, trNode) {
   }
 }
 
-function formatPartyLines(parties = [], { includeBusinessAddress = false, businessAddress = '' } = {}) {
+function formatPartyLineSegments(parties = [], { includeBusinessAddress = false, businessAddress = '' } = {}) {
   const lines = [];
   const list = parties.length > 0 ? parties : [{ fullName: '[Party Name]', age: 'Adult', residentialAddress: '' }];
   list.forEach((p, idx) => {
-    lines.push(`(${idx + 1}) ${(p.fullName || '[Party Name]').trim()}`);
+    lines.push([{ text: `(${idx + 1}) ${(p.fullName || '[Party Name]').trim()}`, bold: true }]);
     const addr = (p.residentialAddress || p.address || '').trim();
     const age = (p.age || 'Adult').trim();
-    lines.push(`Age About ${age}, Residing at : ${addr}`);
+    lines.push([{ text: `Age About ${age}, Residing at : ${addr}`, bold: false }]);
   });
   if (includeBusinessAddress && businessAddress?.trim()) {
-    lines.push(`Business Address : ${businessAddress.trim()}`);
+    lines.push([{ text: `Business Address : ${businessAddress.trim()}`, bold: false }]);
   }
   return lines;
+}
+
+const DEFAULT_DOC_FONT = 'Times New Roman';
+
+function applyTimesNewRomanAttrs(rFontsEl) {
+  [
+    'w:asciiTheme', 'asciiTheme',
+    'w:hAnsiTheme', 'hAnsiTheme',
+    'w:eastAsiaTheme', 'eastAsiaTheme',
+    'w:cstheme', 'cstheme',
+  ].forEach((attr) => {
+    if (rFontsEl.hasAttribute(attr)) rFontsEl.removeAttribute(attr);
+  });
+  rFontsEl.setAttribute('w:ascii', DEFAULT_DOC_FONT);
+  rFontsEl.setAttribute('w:hAnsi', DEFAULT_DOC_FONT);
+  rFontsEl.setAttribute('w:eastAsia', DEFAULT_DOC_FONT);
+  rFontsEl.setAttribute('w:cs', DEFAULT_DOC_FONT);
+}
+
+function ensureRFontsInRPr(xmlDoc, rPrNode) {
+  if (!rPrNode) return;
+  let rFonts = Array.from(rPrNode.childNodes).find(
+    (ch) => ch.nodeType === 1 && ch.localName === 'rFonts'
+  );
+  if (!rFonts) {
+    rFonts = xmlDoc.createElementNS(W_NS, 'w:rFonts');
+    const rStyle = Array.from(rPrNode.childNodes).find(
+      (ch) => ch.nodeType === 1 && ch.localName === 'rStyle'
+    );
+    if (rStyle && rStyle.nextSibling) {
+      rPrNode.insertBefore(rFonts, rStyle.nextSibling);
+    } else if (rStyle) {
+      rPrNode.appendChild(rFonts);
+    } else if (rPrNode.firstChild) {
+      rPrNode.insertBefore(rFonts, rPrNode.firstChild);
+    } else {
+      rPrNode.appendChild(rFonts);
+    }
+  }
+  applyTimesNewRomanAttrs(rFonts);
+}
+
+function isBulletSymbolRFonts(rFontsEl) {
+  const ascii = (rFontsEl.getAttribute('w:ascii') || rFontsEl.getAttribute('ascii') || '').toLowerCase();
+  if (ascii !== 'symbol' && ascii !== 'wingdings') return false;
+  let cur = rFontsEl.parentNode;
+  while (cur) {
+    if (cur.nodeType === 1 && cur.localName === 'lvl') {
+      const numFmt = Array.from(cur.childNodes).find((c) => c.nodeType === 1 && c.localName === 'numFmt');
+      const val = numFmt?.getAttribute('w:val') || numFmt?.getAttribute('val');
+      return val === 'bullet';
+    }
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
+function enforceTimesNewRomanInXmlDoc(xmlDoc, { ensureOnRuns = true, preserveBulletFonts = false } = {}) {
+  const existingRFonts = Array.from(xmlDoc.getElementsByTagNameNS(W_NS, 'rFonts'));
+  for (const rFonts of existingRFonts) {
+    if (preserveBulletFonts && isBulletSymbolRFonts(rFonts)) continue;
+    applyTimesNewRomanAttrs(rFonts);
+  }
+
+  const rPrList = Array.from(xmlDoc.getElementsByTagNameNS(W_NS, 'rPr'));
+  for (const rPr of rPrList) {
+    const parentName = rPr.parentNode?.localName;
+    if (parentName === 'rPrDefault' || parentName === 'style' || parentName === 'pPr' || (ensureOnRuns && parentName === 'r')) {
+      ensureRFontsInRPr(xmlDoc, rPr);
+    }
+  }
+
+  if (ensureOnRuns) {
+    const runs = Array.from(xmlDoc.getElementsByTagNameNS(W_NS, 'r'));
+    for (const r of runs) {
+      const rPr = getOrCreateFirstChild(xmlDoc, r, 'w:rPr', 'rPr');
+      ensureRFontsInRPr(xmlDoc, rPr);
+    }
+  }
+}
+
+async function normalizePackageFontsToTimesNewRoman(zip, parser, serializer) {
+  const targetFiles = Object.keys(zip.files).filter((name) =>
+    /^word\/(styles|numbering|header\d+|footer\d+|footnotes|endnotes)\.xml$/i.test(name)
+  );
+
+  for (const fileName of targetFiles) {
+    const xmlStr = await zip.file(fileName).async('string');
+    const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+    const isNumbering = /numbering\.xml$/i.test(fileName);
+    enforceTimesNewRomanInXmlDoc(xmlDoc, {
+      ensureOnRuns: !isNumbering,
+      preserveBulletFonts: isNumbering,
+    });
+    zip.file(fileName, serializer.serializeToString(xmlDoc));
+  }
+
+  const themeFile = zip.file('word/theme/theme1.xml');
+  if (themeFile) {
+    const themeDoc = parser.parseFromString(await themeFile.async('string'), 'application/xml');
+    ['majorFont', 'minorFont'].forEach((groupName) => {
+      const groups = Array.from(themeDoc.getElementsByTagNameNS(A_NS, groupName));
+      groups.forEach((grp) => {
+        ['latin', 'ea', 'cs'].forEach((childName) => {
+          const nodes = Array.from(grp.getElementsByTagNameNS(A_NS, childName));
+          nodes.forEach((n) => n.setAttribute('typeface', DEFAULT_DOC_FONT));
+        });
+      });
+    });
+    zip.file('word/theme/theme1.xml', serializer.serializeToString(themeDoc));
+  }
 }
 
 async function addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, pNode, dataUrl, widthPx = 115, heightPx = 125, counterRef) {
@@ -527,8 +638,7 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
     // Schedule II (Security Provider(s) & Authorized Person)
     if (headerTxt.includes('Title') && headerTxt.includes('Details')) {
       if (rows[1]) {
-        const spLines = formatPartyLines(securityProviders).map((line) => [{ text: line, bold: true }]);
-        setCellParagraphLines(doc, getRowCells(rows[1])[2], spLines);
+        setCellParagraphLines(doc, getRowCells(rows[1])[2], formatPartyLineSegments(securityProviders));
       }
       if (rows[2]) {
         const authPersonLines = s2.hasAuthorizedPerson === 'Yes'
@@ -536,11 +646,11 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
               [
                 { text: (s2.authorizedPersonName || '').trim(), bold: true },
                 ...(s2.authorizedPersonAge
-                  ? [{ text: ', Age About ', bold: false }, { text: String(s2.authorizedPersonAge).trim(), bold: true }]
+                  ? [{ text: `, Age About ${String(s2.authorizedPersonAge).trim()}`, bold: false }]
                   : []),
               ].filter((seg) => seg.text),
               ...(s2.authorizedPersonAddress?.trim()
-                ? [[{ text: 'Residing at : ', bold: false }, { text: s2.authorizedPersonAddress.trim(), bold: true }]]
+                ? [[{ text: `Residing at : ${s2.authorizedPersonAddress.trim()}`, bold: false }]]
                 : []),
             ].filter((lineSegs) => lineSegs.length > 0)
           : ['NA'];
@@ -587,13 +697,13 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
     if (headerTxt.includes('S.No.') && headerTxt.includes('Terms')) {
       const bizAddr = borrowers.map((b) => b.businessAddress || b.registeredOfficeAddress || b.principalPlaceOfBusiness).find((x) => x?.trim()) || '';
       if (rows[1]) {
-        setCellParagraphLines(doc, getRowCells(rows[1])[2], formatPartyLines(borrowers).map((line) => [{ text: line, bold: true }]));
+        setCellParagraphLines(doc, getRowCells(rows[1])[2], formatPartyLineSegments(borrowers));
       }
       if (rows[2]) {
         setCellParagraphLines(
           doc,
           getRowCells(rows[2])[2],
-          formatPartyLines(borrowers, { includeBusinessAddress: true, businessAddress: bizAddr }).map((line) => [{ text: line, bold: true }])
+          formatPartyLineSegments(borrowers, { includeBusinessAddress: true, businessAddress: bizAddr })
         );
       }
 
@@ -861,10 +971,11 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         const eastVal = (b.east || '').trim();
         const northVal = (b.north || '').trim();
         setParagraphStyledRuns(doc, pEN, [
-          { text: 'East  : ', bold: false },
-          { text: eastVal || '—', bold: Boolean(eastVal) },
-          { text: '              North  : ', bold: false },
-          { text: northVal || '—', bold: Boolean(northVal) },
+          { text: 'East  : ', bold: true },
+          { text: eastVal || '—', bold: false },
+          { text: '              ', bold: false },
+          { text: 'North  : ', bold: true },
+          { text: northVal || '—', bold: false },
         ]);
         body.insertBefore(pEN, anchor6);
       }
@@ -873,10 +984,11 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
         const westVal = (b.west || '').trim();
         const southVal = (b.south || '').trim();
         setParagraphStyledRuns(doc, pWS, [
-          { text: 'West  : ', bold: false },
-          { text: westVal || '—', bold: Boolean(westVal) },
-          { text: '              South  : ', bold: false },
-          { text: southVal || '—', bold: Boolean(southVal) },
+          { text: 'West  : ', bold: true },
+          { text: westVal || '—', bold: false },
+          { text: '              ', bold: false },
+          { text: 'South  : ', bold: true },
+          { text: southVal || '—', bold: false },
         ]);
         body.insertBefore(pWS, anchor6);
       }
@@ -1021,6 +1133,9 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
   }
 
   const serializer = new XMLSerializer();
+  enforceTimesNewRomanInXmlDoc(doc, { ensureOnRuns: true });
+  await normalizePackageFontsToTimesNewRoman(zip, parser, serializer);
+
   zip.file('word/document.xml', serializer.serializeToString(doc));
   zip.file('word/_rels/document.xml.rels', serializer.serializeToString(relsDoc));
   zip.file('[Content_Types].xml', serializer.serializeToString(contentTypesDoc));

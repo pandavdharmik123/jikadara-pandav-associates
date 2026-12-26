@@ -150,7 +150,7 @@ export default function MoePreviewPane({ docxBuffer, loading, formData, onRefres
             @page { size: legal portrait; margin: 0; }
             body { margin: 0; background: #fff; }
             .moe-docx-wrapper { background: #fff !important; padding: 0 !important; }
-            section.moe-docx { box-shadow: none !important; margin: 0 auto !important; page-break-after: always; }
+            section.moe-docx { box-shadow: none !important; margin: 0 auto !important; page-break-after: always; font-family: 'Times New Roman', Times, serif; }
             mark.moe-dyn-mark { background: transparent !important; color: inherit !important; }
           </style>
         </head>
@@ -296,6 +296,7 @@ export default function MoePreviewPane({ docxBuffer, loading, formData, onRefres
           box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14) !important;
           margin-bottom: 20px !important;
           background: #ffffff !important;
+          font-family: 'Times New Roman', Times, serif;
         }
         mark.moe-dyn-mark {
           background-color: #fef08a;

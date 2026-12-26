@@ -358,7 +358,7 @@ export function buildTitleDocumentDescription(doc = {}) {
 
 export function buildMoePropertySegments(prop = {}) {
   if ((prop.completePropertyDescription || '').trim()) {
-    return [{ text: prop.completePropertyDescription.trim(), bold: true }];
+    return [{ text: prop.completePropertyDescription.trim(), bold: false }];
   }
 
   const propType = (prop.propertyType || 'residential house property').trim();
@@ -376,35 +376,35 @@ export function buildMoePropertySegments(prop = {}) {
 
   const segments = [];
   pushSegment(segments, 'All that ', false);
-  pushSegment(segments, propType, true);
+  pushSegment(segments, propType, false);
   if (houseNo) {
     pushSegment(segments, ' bearing ', false);
-    pushSegment(segments, houseNo, true);
+    pushSegment(segments, houseNo, false);
   }
   if (plotNo) {
     pushSegment(segments, ' constructed upon Plot No. ', false);
-    pushSegment(segments, plotNo, true);
+    pushSegment(segments, plotNo, false);
     pushSegment(segments, ',', false);
   }
   if (society) {
     pushSegment(segments, ' out of the plots situated in the society known as "', false);
-    pushSegment(segments, society, true);
+    pushSegment(segments, society, false);
     pushSegment(segments, '",', false);
   }
   if (landArea) {
     pushSegment(segments, ' planned on the non-agricultural land admeasuring ', false);
-    pushSegment(segments, landArea, true);
+    pushSegment(segments, landArea, false);
   }
   if (surveyNo || blockNo) {
     pushSegment(segments, ' bearing ', false);
     if (surveyNo) {
       pushSegment(segments, 'Revenue Survey Nos. ', false);
-      pushSegment(segments, surveyNo, true);
+      pushSegment(segments, surveyNo, false);
       if (blockNo) pushSegment(segments, ', ', false);
     }
     if (blockNo) {
       pushSegment(segments, 'Block No. ', false);
-      pushSegment(segments, blockNo, true);
+      pushSegment(segments, blockNo, false);
     }
     pushSegment(segments, ',', false);
   }
@@ -418,13 +418,13 @@ export function buildMoePropertySegments(prop = {}) {
     locEntries.forEach(([label, val], idx) => {
       if (idx > 0) pushSegment(segments, ', ', false);
       pushSegment(segments, label, false);
-      pushSegment(segments, val, true);
+      pushSegment(segments, val, false);
     });
     pushSegment(segments, ',', false);
   }
   if (propArea) {
     pushSegment(segments, ' having an area of ', false);
-    pushSegment(segments, `${propArea} ${areaUnit}`, true);
+    pushSegment(segments, `${propArea} ${areaUnit}`, false);
     pushSegment(segments, ',', false);
   }
   pushSegment(

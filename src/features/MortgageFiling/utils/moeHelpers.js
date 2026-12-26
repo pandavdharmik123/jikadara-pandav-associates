@@ -519,3 +519,99 @@ export function collectMoeHighlightTokens(formData = {}) {
 
   return Array.from(tokens).sort((a, b) => b.length - a.length);
 }
+
+export function mapPersonTypeToBorrowerType(personType) {
+  if (['Individual', 'Company', 'Partnership', 'Proprietorship'].includes(personType)) {
+    return personType;
+  }
+  return 'Individual';
+}
+
+/**
+ * Mirrors Schedule II Security Provider edits/additions into Schedule III Borrowers
+ * while keeping any borrower manually edited or manually added in Schedule III editable.
+ */
+export function syncBorrowersFromSecurityProviders(prevSps = [], nextSps = [], prevBorrowers = [], { force = false } = {}) {
+  if (force) {
+    const existingBySpId = new Map();
+    prevBorrowers.forEach((br) => {
+      if (br?.syncedFromSpId) existingBySpId.set(br.syncedFromSpId, br);
+    });
+    const copied = (nextSps.length ? nextSps : [{ id: 'sp-1', fullName: '', age: 'Adult', residentialAddress: '', personType: 'Individual' }])
+      .map((sp, idx) => {
+        const existing = existingBySpId.get(sp.id) || prevBorrowers[idx] || {};
+        return {
+          id: existing.id || `br-${sp.id || idx + 1}`,
+          syncedFromSpId: sp.id,
+          manuallyEdited: false,
+          fullName: sp.fullName || '',
+          age: sp.age || 'Adult',
+          borrowerType: mapPersonTypeToBorrowerType(sp.personType),
+          residentialAddress: sp.residentialAddress || '',
+          businessAddress: existing.businessAddress || '',
+        };
+      });
+    return copied;
+  }
+
+  const nextSpIds = new Set(nextSps.map((sp) => sp.id).filter(Boolean));
+  const usedBorrowerIndices = new Set();
+  const syncedBorrowers = [];
+
+  nextSps.forEach((sp, spIdx) => {
+    let matchIdx = prevBorrowers.findIndex(
+      (br, bIdx) => !usedBorrowerIndices.has(bIdx) && br?.syncedFromSpId && br.syncedFromSpId === sp.id
+    );
+
+    if (matchIdx === -1 && spIdx < prevBorrowers.length && !usedBorrowerIndices.has(spIdx)) {
+      const candidate = prevBorrowers[spIdx];
+      const prevSp = prevSps[spIdx];
+      const canBindLegacy = candidate
+        && !candidate.syncedFromSpId
+        && !candidate.manuallyEdited
+        && (!(candidate.fullName || '').trim() || (candidate.fullName || '') === (prevSp?.fullName || ''));
+      if (canBindLegacy) {
+        matchIdx = spIdx;
+      }
+    }
+
+    if (matchIdx !== -1) {
+      usedBorrowerIndices.add(matchIdx);
+      const matched = prevBorrowers[matchIdx];
+      if (matched.manuallyEdited) {
+        syncedBorrowers.push(matched);
+      } else {
+        syncedBorrowers.push({
+          ...matched,
+          syncedFromSpId: sp.id,
+          fullName: sp.fullName || '',
+          age: sp.age || 'Adult',
+          borrowerType: mapPersonTypeToBorrowerType(sp.personType),
+          residentialAddress: sp.residentialAddress || '',
+        });
+      }
+    } else {
+      syncedBorrowers.push({
+        id: `br-${sp.id || Date.now()}-${spIdx}`,
+        syncedFromSpId: sp.id,
+        fullName: sp.fullName || '',
+        age: sp.age || 'Adult',
+        borrowerType: mapPersonTypeToBorrowerType(sp.personType),
+        residentialAddress: sp.residentialAddress || '',
+        businessAddress: '',
+      });
+    }
+  });
+
+  prevBorrowers.forEach((br, bIdx) => {
+    if (usedBorrowerIndices.has(bIdx)) return;
+    if (br?.syncedFromSpId && !nextSpIds.has(br.syncedFromSpId) && !br.manuallyEdited) {
+      return;
+    }
+    syncedBorrowers.push(br);
+  });
+
+  return syncedBorrowers.length > 0
+    ? syncedBorrowers
+    : [{ id: 'br-1', fullName: '', age: 'Adult', residentialAddress: '', businessAddress: '', borrowerType: 'Individual' }];
+}
