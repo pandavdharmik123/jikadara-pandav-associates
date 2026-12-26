@@ -508,6 +508,10 @@ export function useBuilderViewSync({
 }) {
   const { urlView, urlDocId, enterBuilderInUrl, exitBuilderInUrl } = useBuilderUrlActions();
   const restoredDocRef = useRef('');
+  const prevUrlViewRef = useRef(urlView);
+  const prevUrlDocIdRef = useRef(urlDocId);
+  const prevModeRef = useRef(mode);
+  const pendingUrlRestoreRef = useRef(urlView === 'builder');
   const callbacksRef = useRef({ onReturnToList, onOpenFromUrl });
 
   useEffect(() => {
@@ -515,20 +519,62 @@ export function useBuilderViewSync({
   });
 
   useEffect(() => {
-    if (mode !== listModeValue && urlView !== 'builder') {
+    const prevUrlView = prevUrlViewRef.current;
+    const prevUrlDocId = prevUrlDocIdRef.current;
+    const prevMode = prevModeRef.current;
+
+    prevUrlViewRef.current = urlView;
+    prevUrlDocIdRef.current = urlDocId;
+    prevModeRef.current = mode;
+
+    const urlChanged = prevUrlView !== urlView || prevUrlDocId !== urlDocId;
+    if (urlChanged) {
+      pendingUrlRestoreRef.current = urlView === 'builder' && mode === listModeValue;
+    }
+
+    // Ignore URL restoration when user explicitly exited builder locally
+    // before React Router commits the transition from exitBuilderInUrl().
+    if (prevMode !== listModeValue && mode === listModeValue) {
+      pendingUrlRestoreRef.current = false;
+    }
+
+    // Only exit builder when URL itself transitioned away from ?view=builder
+    // (e.g., browser Back button). Never fire when `mode` just entered builder
+    // locally before React Router commits `enterBuilderInUrl()`.
+    if (prevUrlView === 'builder' && urlView !== 'builder') {
       restoredDocRef.current = '';
-      callbacksRef.current.onReturnToList?.();
-    } else if (
-      mode === listModeValue &&
-      urlView === 'builder' &&
-      urlDocId &&
-      canOpenFromUrl &&
-      restoredDocRef.current !== urlDocId
-    ) {
+      pendingUrlRestoreRef.current = false;
+      if (mode !== listModeValue) {
+        callbacksRef.current.onReturnToList?.();
+      }
+      return;
+    }
+
+    if (urlView !== 'builder') {
+      restoredDocRef.current = '';
+      pendingUrlRestoreRef.current = false;
+      return;
+    }
+
+    if (mode !== listModeValue) {
+      pendingUrlRestoreRef.current = false;
+      return;
+    }
+
+    if (!pendingUrlRestoreRef.current) return;
+
+    if (!urlDocId) {
+      pendingUrlRestoreRef.current = false;
+      exitBuilderInUrl({ replace: true });
+      return;
+    }
+
+    if (canOpenFromUrl && restoredDocRef.current !== urlDocId) {
       restoredDocRef.current = urlDocId;
+      pendingUrlRestoreRef.current = false;
       callbacksRef.current.onOpenFromUrl?.(urlDocId);
     }
-  }, [mode, listModeValue, urlView, urlDocId, canOpenFromUrl]);
+  }, [mode, listModeValue, urlView, urlDocId, canOpenFromUrl, exitBuilderInUrl]);
 
   return {
     urlView,
