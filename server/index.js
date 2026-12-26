@@ -175,10 +175,11 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error' });
 });
 
-await runStartupTasks();
-
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
+  runStartupTasks().catch((err) => {
+    console.error('Startup tasks error:', err);
+  });
   startKeepAlive();
   startBackupScheduler();
 });
