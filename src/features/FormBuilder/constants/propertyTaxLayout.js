@@ -19,6 +19,8 @@ export const PROPERTY_TAX_LAYOUT = {
     // the top-right edge of page 1. The S.M.C. line occupies top 51.86–61.80.
     mobile: { x: 430, top: 34, w: 122.12, h: 16 },
     applicantName: { x: 358.87, top: 343, w: 181.25, h: 15.5 },
+    // Continuation underline directly below “હું અમો … કું ______” on page 1.
+    applicantNameLine2: { x: 72.02, top: 359.08, w: 324.07, h: 15.5 },
     table: {
       row1: { x: 323.59, top: 487.97, w: 227.93, h: 49.34 },
       row2: { x: 323.59, top: 537.79, w: 227.93, h: 52.56 },

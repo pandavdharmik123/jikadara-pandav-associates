@@ -16,13 +16,38 @@ const GHANSHYAM_WIDTHS = [
 ];
 
 const DEFAULT_WIDTH = 500;
+const GUJARATI_ZERO_WIDTH_MARK = /[\u0A81\u0A82\u0ABC\u0AC1-\u0AC8\u0ACD\u0AE2\u0AE3]/;
+const GUJARATI_SIDE_SIGN = /[\u0A83\u0ABE-\u0AC0\u0AC9\u0ACB\u0ACC]/;
 
-/** Width of a legacy-encoded string at `size` points. */
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('gu', { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(text) {
+  const str = String(text || '');
+  if (!graphemeSegmenter) return Array.from(str);
+  return Array.from(graphemeSegmenter.segment(str), (part) => part.segment);
+}
+
+/** Width of a legacy-encoded or Gujarati Unicode string at `size` points. */
 export function measureGhanshyamText(text, size) {
   let total = 0;
   for (const ch of String(text || '')) {
     const code = ch.charCodeAt(0);
-    total += code >= 32 && code <= 126 ? GHANSHYAM_WIDTHS[code - 32] : DEFAULT_WIDTH;
+    if (code >= 32 && code <= 126) {
+      total += GHANSHYAM_WIDTHS[code - 32];
+    } else if (code >= 0x0a80 && code <= 0x0aff) {
+      if (GUJARATI_ZERO_WIDTH_MARK.test(ch)) {
+        total += 0;
+      } else if (GUJARATI_SIDE_SIGN.test(ch)) {
+        total += 260;
+      } else {
+        total += 720;
+      }
+    } else {
+      total += DEFAULT_WIDTH;
+    }
   }
   return (total / 1000) * size;
 }
@@ -35,7 +60,7 @@ export function fitGhanshyamText(text, maxWidth, maxSize = 12.5, minSize = 6.5) 
 }
 
 /**
- * Greedy word wrap with a character fallback for long unbroken words.
+ * Greedy word wrap with a grapheme fallback for long unbroken words.
  * Explicit newlines are preserved as empty lines.
  */
 export function wrapGhanshyamText(text, maxWidth, size) {
@@ -67,7 +92,7 @@ export function wrapGhanshyamText(text, maxWidth, size) {
       }
 
       let piece = '';
-      for (const ch of word) {
+      for (const ch of splitGraphemes(word)) {
         if (piece && measureGhanshyamText(piece + ch, size) > maxWidth) {
           lines.push(piece);
           piece = '';
@@ -81,6 +106,128 @@ export function wrapGhanshyamText(text, maxWidth, size) {
   }
 
   return lines.length ? lines : [''];
+}
+
+function layoutWordsAcrossWidths(text, widths, size) {
+  const paragraphs = String(text || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (!paragraphs.length || !widths.length) return { lines: [], overflow: false };
+
+  const lines = [];
+  let boxIdx = 0;
+
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx += 1) {
+    if (pIdx > 0) {
+      boxIdx += 1;
+    }
+    const words = paragraphs[pIdx].split(/\s+/);
+    let current = '';
+
+    for (let wIdx = 0; wIdx < words.length; wIdx += 1) {
+      const word = words[wIdx];
+      while (boxIdx < widths.length) {
+        const maxWidth = widths[boxIdx];
+        const candidate = current ? `${current} ${word}` : word;
+        if (measureGhanshyamText(candidate, size) <= maxWidth) {
+          current = candidate;
+          break;
+        }
+
+        if (current) {
+          lines[boxIdx] = current;
+          current = '';
+          boxIdx += 1;
+          continue;
+        }
+
+        if (boxIdx === widths.length - 1) {
+          const rest = words.slice(wIdx).join(' ');
+          lines[boxIdx] = rest;
+          return { lines, overflow: measureGhanshyamText(rest, size) > maxWidth };
+        }
+
+        let head = '';
+        const graphemes = splitGraphemes(word);
+        let splitAt = 0;
+        for (; splitAt < graphemes.length; splitAt += 1) {
+          const next = head + graphemes[splitAt];
+          if (head && measureGhanshyamText(next, size) > maxWidth) break;
+          head = next;
+        }
+        lines[boxIdx] = head;
+        boxIdx += 1;
+        const remainder = graphemes.slice(Math.max(1, splitAt)).join('');
+        if (remainder) {
+          words[wIdx] = remainder;
+          wIdx -= 1;
+        }
+        break;
+      }
+
+      if (boxIdx >= widths.length) {
+        const lastIdx = widths.length - 1;
+        const rest = words.slice(wIdx).join(' ');
+        lines[lastIdx] = lines[lastIdx] ? `${lines[lastIdx]} ${rest}` : rest;
+        return { lines, overflow: true };
+      }
+    }
+
+    if (current) {
+      if (boxIdx < widths.length) {
+        lines[boxIdx] = current;
+      } else {
+        const lastIdx = widths.length - 1;
+        lines[lastIdx] = lines[lastIdx] ? `${lines[lastIdx]} ${current}` : current;
+        return { lines, overflow: true };
+      }
+    }
+  }
+
+  return { lines, overflow: false };
+}
+
+/**
+ * Lay out text sequentially across a fixed list of boxes with potentially
+ * different widths (e.g. a narrow right-side blank continuing onto a wider
+ * second underline). Keeps short inputs on the first line cleanly, and wraps
+ * longer text onto subsequent boxes before shrinking below `singleLineMinSize`.
+ */
+export function fitGhanshyamContinuationLines(
+  text,
+  boxes,
+  { maxSize = 12.5, minSize = 6.5, singleLineMinSize = 11.5, paddingX = 6 } = {}
+) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText || !Array.isArray(boxes) || boxes.length === 0) {
+    return { lines: [], size: maxSize };
+  }
+
+  const widths = boxes.map((box) => Math.max(10, (box?.w || 0) - paddingX));
+  const hasExplicitNewline = /\n/.test(cleanText.replace(/\r\n/g, '\n'));
+
+  if (!hasExplicitNewline) {
+    const singleLine = cleanText.replace(/\s+/g, ' ');
+    for (let size = maxSize; size >= singleLineMinSize - 1e-6; size -= 0.25) {
+      const rounded = Math.round(size * 100) / 100;
+      if (measureGhanshyamText(singleLine, rounded) <= widths[0]) {
+        return { lines: [singleLine], size: rounded };
+      }
+    }
+  }
+
+  let best = { lines: [cleanText], size: minSize };
+  for (let size = maxSize; size >= minSize - 1e-6; size -= 0.25) {
+    const rounded = Math.round(size * 100) / 100;
+    const attempt = layoutWordsAcrossWidths(cleanText, widths, rounded);
+    best = { lines: attempt.lines, size: rounded };
+    if (!attempt.overflow) break;
+  }
+
+  return best;
 }
 
 /**

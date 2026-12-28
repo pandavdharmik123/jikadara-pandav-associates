@@ -24,6 +24,7 @@ import html2pdf from 'html2pdf.js';
 import api from '../../services/api';
 import SaveRentAgreementModal from './components/SaveRentAgreementModal';
 import SavedRentAgreementModal from './components/SavedRentAgreementModal';
+import { calculateRentAgreementMetrics } from './utils/rentAgreementCalculations';
 
 const { Title, Text } = Typography;
 
@@ -405,62 +406,35 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
   };
 
   // --- Calculations ---
-  let yearlyData = [];
-  let currentRent = rentAmount;
-  let totalRentForYears = 0;
-
-  for (let i = 1; i <= years; i++) {
-    if (i > 1) {
-      currentRent = currentRent + (currentRent * increasePercent / 100);
-    }
-    const totalPerYear = currentRent * 12;
-    totalRentForYears += totalPerYear;
-
-    yearlyData.push({
-      year: i,
-      rentOnMonth: currentRent,
-      totalPerYear: totalPerYear
-    });
-  }
-
-  const avgNYear = years > 0 ? totalRentForYears / years : 0;
-  const totalRentForDeedAvej = avgNYear + deposit + gstInput + taxInput;
-
-  const regFeePercent = years > 10 ? 2 : 1;
-  const regFee = totalRentForDeedAvej * (regFeePercent / 100);
-  const stampDutyDeposit = deposit * 0.049;
-
-  let stampDutyRentPercent = 0;
-  let minStampDuty = 0;
-
-  if (years >= 1 && years <= 5) {
-    stampDutyRentPercent = 1.4;
-    minStampDuty = agreementType === 'Residence' ? 1400 : 7000;
-  } else if (years > 5 && years <= 15) {
-    stampDutyRentPercent = 2.8;
-    minStampDuty = 14000;
-  } else if (years > 15 && years <= 30) {
-    stampDutyRentPercent = 4.2;
-    minStampDuty = 28000;
-  } else if (years > 30 && years <= 99) {
-    stampDutyRentPercent = 3.5;
-    minStampDuty = 0;
-  } else if (years > 99) {
-    stampDutyRentPercent = 4.9;
-    minStampDuty = 0;
-  }
-
-  const calculatedStampDutyRent = (avgNYear + gstInput + taxInput) * (stampDutyRentPercent / 100);
-  const finalStampDutyRent = Math.max(calculatedStampDutyRent, minStampDuty);
-
-  // const gstAbove20Lakh = totalRentForDeedAvej > 2000000 ? totalRentForDeedAvej * 0.18 : 0;
-
-  const totalStampDuty = finalStampDutyRent + stampDutyDeposit;
-  const pageFeeAmount = noOfPages * 20;
-  const indexCopy = 600;
-  const administrativeExp = 1000;
-  const customFieldsTotal = customFields.reduce((sum, f) => sum + (Number(f.value) || 0), 0);
-  const totalCost = totalStampDuty + regFee + pageFeeAmount + indexCopy + administrativeExp + advocateFee + customFieldsTotal;
+  const {
+    yearlyData,
+    totalRentForYears,
+    avgNYear,
+    totalRentForDeedAvej,
+    regFeePercent,
+    regFee,
+    stampDutyDeposit,
+    stampDutyRentPercent,
+    minStampDuty,
+    calculatedStampDutyRent,
+    actualStampDuty,
+    totalStampDuty,
+    pageFeeAmount,
+    indexCopy,
+    administrativeExp,
+    totalCost,
+  } = calculateRentAgreementMetrics({
+    rentAmount,
+    years,
+    increasePercent,
+    agreementType,
+    deposit,
+    gstInput,
+    taxInput,
+    noOfPages,
+    advocateFee,
+    customFields,
+  });
 
   // --- Autosave active calculation state to localStorage ---
   const draftPayload = {
@@ -1149,8 +1123,22 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
                     </tr>
                     <tr>
                       <td style={tdStyle}>3</td>
-                      <td style={tdStyle}>Stamp Duty For Avg. {years} Year Rent + Tax + Gst Amount = {stampDutyRentPercent} % {minStampDuty > 0 ? `(Min ${minStampDuty})` : ''}</td>
-                      <td style={tdRightStyle}><strong>{formatCurrency(finalStampDutyRent)}</strong></td>
+                      <td style={tdStyle}>Stamp Duty For Avg. {years} Year Rent + Tax + Gst Amount = {stampDutyRentPercent} %</td>
+                      <td style={tdRightStyle}><strong>{formatCurrency(calculatedStampDutyRent)}</strong></td>
+                    </tr>
+                    <tr>
+                      <td style={tdStyle}>4</td>
+                      <td style={tdStyle}>Actual Stamp Duty (Deposit + Avg. {years} Year Rent)</td>
+                      <td style={tdRightStyle}><strong>{formatCurrency(actualStampDuty)}</strong></td>
+                    </tr>
+                    <tr>
+                      <td style={{ ...thStyle, backgroundColor: tableHighlightBg }}>*</td>
+                      <td style={{ ...thStyle, backgroundColor: tableHighlightBg }}>
+                        Final Stamp Duty{minStampDuty > 0 ? ` (Min ${formatCurrency(minStampDuty)})` : ''}
+                      </td>
+                      <td style={{ ...thStyle, backgroundColor: tableHighlightBg, textAlign: 'right' }}>
+                        <strong>{formatCurrency(totalStampDuty)}</strong>
+                      </td>
                     </tr>
                     {/* {totalRentForDeedAvej > 2000000 && (
                       <tr>

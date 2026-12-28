@@ -1,10 +1,26 @@
-import { PROPERTY_TAX_LAYOUT } from '../constants/propertyTaxLayout';
-import { fitGhanshyamText, fitGhanshyamBlock } from '../constants/propertyTaxFont';
-import { normalizePropertyTaxMobile } from '../constants/propertyTaxData';
-import { convertUnicodeToGhanshyamLegacy } from '../../../utils/ghanshyamLegacy';
+import { PROPERTY_TAX_LAYOUT } from '../constants/propertyTaxLayout.js';
+import {
+  fitGhanshyamBlock,
+  fitGhanshyamContinuationLines,
+  fitGhanshyamText,
+} from '../constants/propertyTaxFont.js';
+import { normalizePropertyTaxMobile } from '../constants/propertyTaxData.js';
+import { convertUnicodeToGhanshyamLegacy } from '../../../utils/ghanshyamLegacy.js';
 
 const GHANSHYAM_FONT = "'Ghanshyam', sans-serif";
 const MOBILE_PREFIX = convertUnicodeToGhanshyamLegacy('મો.');
+const HAS_GUJARATI_UNICODE = /[\u0A80-\u0AFF]/;
+
+function toGhanshyamText(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (!HAS_GUJARATI_UNICODE.test(raw)) return raw;
+  return raw
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => (HAS_GUJARATI_UNICODE.test(line) ? convertUnicodeToGhanshyamLegacy(line) : line))
+    .join('\n');
+}
 
 /** DD/MM/YYYY from the ISO value used by the date picker. */
 export function formatPropertyTaxDate(iso) {
@@ -14,7 +30,7 @@ export function formatPropertyTaxDate(iso) {
 }
 
 function pushCenteredText(ops, page, box, value, options = {}) {
-  const text = String(value || '').trim();
+  const text = toGhanshyamText(value);
   if (!text) return;
   const size = fitGhanshyamText(
     text,
@@ -37,7 +53,7 @@ function pushCenteredText(ops, page, box, value, options = {}) {
 }
 
 function pushLeftText(ops, page, box, value, options = {}) {
-  const text = String(value || '').trim();
+  const text = toGhanshyamText(value);
   if (!text) return;
   const size = fitGhanshyamText(
     text,
@@ -60,7 +76,7 @@ function pushLeftText(ops, page, box, value, options = {}) {
 }
 
 function pushRightText(ops, page, box, value, options = {}) {
-  const text = String(value || '').trim();
+  const text = toGhanshyamText(value);
   if (!text) return;
   const size = fitGhanshyamText(
     text,
@@ -82,8 +98,38 @@ function pushRightText(ops, page, box, value, options = {}) {
   });
 }
 
+function pushContinuationLines(ops, page, boxes, value, options = {}) {
+  const text = toGhanshyamText(value);
+  if (!text) return;
+  const { lines, size } = fitGhanshyamContinuationLines(text, boxes, {
+    maxSize: options.maxSize ?? 12.5,
+    minSize: options.minSize ?? 6.5,
+    singleLineMinSize: options.singleLineMinSize ?? 11.5,
+    paddingX: options.paddingX ?? 6,
+  });
+  const align =
+    lines.length <= 1 ? (options.singleAlign ?? 'center') : (options.multiAlign ?? 'left');
+
+  lines.forEach((line, index) => {
+    const box = boxes[index];
+    if (!box || !line) return;
+    ops.push({
+      type: 'text',
+      page,
+      text: line,
+      x: box.x,
+      y: box.top,
+      w: box.w,
+      h: box.h,
+      size,
+      align,
+      fontFamily: GHANSHYAM_FONT,
+    });
+  });
+}
+
 function pushBlock(ops, page, box, value, options = {}) {
-  const text = String(value || '').trim();
+  const text = toGhanshyamText(value);
   if (!text) return;
   const { lines, size, lineHeight } = fitGhanshyamBlock(text, box.w, box.h, {
     maxSize: options.maxSize ?? 12.5,
@@ -137,12 +183,12 @@ export function buildPropertyTaxOverlays(data) {
   }
 
   /* ---------------- “હું અમો … શ્રી / શ્રીમતી / કું” line ---------------- */
-  pushCenteredText(
+  pushContinuationLines(
     ops,
     1,
-    page.applicantName,
+    [page.applicantName, page.applicantNameLine2],
     data?.applicantName || transferee.name,
-    { maxSize: 12.5, minSize: 6 }
+    { maxSize: 12.5, minSize: 6.5, singleLineMinSize: 11.5 }
   );
 
   /* ---------------- Numbered table ---------------- */
