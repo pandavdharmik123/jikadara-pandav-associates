@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MONTH_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Alert,
   Button,
@@ -1007,7 +1008,7 @@ function OfficeLedgerPageContent() {
             }}
             disabledDate={disabledMonth}
             allowClear={false}
-            format="MMM YYYY"
+            format={MONTH_PICKER_FORMATS}
             style={{ flex: 1, minWidth: 0 }}
             size="middle"
           />

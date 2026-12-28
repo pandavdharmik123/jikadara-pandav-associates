@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import useTableQueryState, { useClampTablePage, useDebouncedSearchParam } from '../../hooks/useTableQueryState';
 import { resolveBackUrl } from '../../utils/tableQueryHelpers';
+import { DATE_PICKER_FORMATS, MONTH_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Button,
   Card,
@@ -557,7 +558,7 @@ export default function KhatabookUserDetailPage() {
                     ...(val ? { month: '', year: '' } : {}),
                   });
                 }}
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 allowClear
               />
               <DatePicker
@@ -570,7 +571,7 @@ export default function KhatabookUserDetailPage() {
                     ...(val ? { startDate: '', endDate: '', year: '' } : {}),
                   });
                 }}
-                format="MMM YYYY"
+                format={MONTH_PICKER_FORMATS}
                 allowClear
               />
               <DatePicker

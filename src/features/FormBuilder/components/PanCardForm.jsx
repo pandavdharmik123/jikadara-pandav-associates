@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { DATE_PICKER_FORMATS } from '../../../utils/datePickerFormats';
 import {
   Alert,
   Checkbox,
@@ -607,7 +608,7 @@ export default function PanCardForm({ data, onChange, errors, showAllErrors, raM
             >
               <DatePicker
                 style={{ width: '100%' }}
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 value={data.dob ? dayjs(data.dob) : null}
                 onChange={(value) => {
                   setField('dob', value ? value.format('YYYY-MM-DD') : '');
@@ -1112,7 +1113,7 @@ export default function PanCardForm({ data, onChange, errors, showAllErrors, raM
             <Field label="Date" required error={visibleError('declaration.date')}>
               <DatePicker
                 style={{ width: '100%' }}
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 value={data.declaration.date ? dayjs(data.declaration.date) : null}
                 onChange={(value) => {
                   setNested('declaration', 'date', value ? value.format('YYYY-MM-DD') : '');

@@ -10,6 +10,7 @@ import {
   message,
 } from 'antd';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import TransliterateInput from '../../components/TransliterateInput';
 import {
   useCreateOfficeLedgerEntry,
@@ -195,7 +196,7 @@ export default function AddEditOfficeLedgerModal({
               <DatePicker
                 style={{ width: '100%' }}
                 size="middle"
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 allowClear={false}
                 disabledDate={disabledDate}
               />

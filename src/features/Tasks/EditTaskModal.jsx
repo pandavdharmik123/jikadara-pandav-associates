@@ -3,6 +3,7 @@ import { Modal, Form, Input, InputNumber, Select, DatePicker, message, Row, Col 
 import { useUpdateTask } from '../../hooks/useTasks';
 import { useDocumentTypes, useCreateDocumentType } from '../../hooks/useDocumentTypes';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS, DATETIME_PICKER_FORMATS } from '../../utils/datePickerFormats';
 
 export default function EditTaskModal({ visible, task, onClose }) {
   const [form] = Form.useForm();
@@ -191,7 +192,7 @@ export default function EditTaskModal({ visible, task, onClose }) {
                 placeholder="Select RR Date"
                 style={{ width: '100%' }}
                 size="large"
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 allowClear
               />
             </Form.Item>
@@ -205,7 +206,7 @@ export default function EditTaskModal({ visible, task, onClose }) {
               label="Start Date"
               rules={[{ required: true, message: 'Start date is required' }]}
             >
-              <DatePicker style={{ width: '100%' }} size="large" format="DD/MM/YYYY" allowClear={false} />
+              <DatePicker style={{ width: '100%' }} size="large" format={DATE_PICKER_FORMATS} allowClear={false} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
@@ -215,7 +216,7 @@ export default function EditTaskModal({ visible, task, onClose }) {
                 placeholder="Select Appointment Date & Time"
                 style={{ width: '100%' }}
                 size="large"
-                format="DD/MM/YYYY hh:mm A"
+                format={DATETIME_PICKER_FORMATS}
                 allowClear
                 onChange={(val) => {
                   form.setFieldsValue({ rrDate: val ? val.startOf('day') : null });
@@ -261,7 +262,7 @@ export default function EditTaskModal({ visible, task, onClose }) {
                 label="Completion Date"
                 rules={[{ required: true, message: 'Completion date is required when task is done' }]}
               >
-                <DatePicker style={{ width: '100%' }} size="large" format="DD/MM/YYYY" allowClear={false} />
+                <DatePicker style={{ width: '100%' }} size="large" format={DATE_PICKER_FORMATS} allowClear={false} />
               </Form.Item>
             </Col>
           </Row>

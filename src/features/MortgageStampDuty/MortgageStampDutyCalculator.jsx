@@ -4,6 +4,7 @@ import { Card, Col, Row, Typography, InputNumber, Divider, Space, Input, Button,
 import { IndicTransliterate } from "@ai4bharat/indic-transliterate";
 import { ArrowLeft, Calculator, Copy, Edit3, FileText, Plus, RefreshCw, Save, Search, FolderOpen, RotateCcw, Cloud, Percent, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
+import { DASH_DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import api from '../../services/api';
 import SaveMortgageModal from './components/SaveMortgageModal';
 import SavedMortgageModal from './components/SavedMortgageModal';
@@ -658,7 +659,7 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
                   <DatePicker
                     value={sanctionDate ? dayjs(sanctionDate) : null}
                     onChange={(d) => setSanctionDate(d ? d.format('YYYY-MM-DD') : null)}
-                    format="DD-MM-YYYY"
+                    format={DASH_DATE_PICKER_FORMATS}
                     style={{ width: '100%' }}
                     allowClear
                     disabledDate={(current) => current && current.isAfter(dayjs().endOf('day'))}

@@ -5,6 +5,7 @@ import { useCreateTask } from '../../hooks/useTasks';
 import { useClients } from '../../hooks/useClients';
 import { useDocumentTypes, useCreateDocumentType } from '../../hooks/useDocumentTypes';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS, DATETIME_PICKER_FORMATS } from '../../utils/datePickerFormats';
 
 const { Option } = Select;
 
@@ -168,7 +169,7 @@ export default function AddTaskModal({ visible, onClose, initialClientId }) {
               label="Start Date"
               rules={[{ required: true, message: 'Date is required' }]}
             >
-              <DatePicker style={{ width: '100%' }} size="large" format="DD/MM/YYYY" />
+              <DatePicker style={{ width: '100%' }} size="large" format={DATE_PICKER_FORMATS} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
@@ -181,7 +182,7 @@ export default function AddTaskModal({ visible, onClose, initialClientId }) {
                 placeholder="Select Appointment Date & Time"
                 style={{ width: '100%' }}
                 size="large"
-                format="DD/MM/YYYY hh:mm A"
+                format={DATETIME_PICKER_FORMATS}
                 allowClear
                 onChange={(val) => {
                   form.setFieldsValue({ rrDate: val ? val.startOf('day') : null });
@@ -216,7 +217,7 @@ export default function AddTaskModal({ visible, onClose, initialClientId }) {
                 placeholder="Select RR Date"
                 style={{ width: '100%' }}
                 size="large"
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 allowClear
               />
             </Form.Item>

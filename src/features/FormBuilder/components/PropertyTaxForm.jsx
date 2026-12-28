@@ -3,6 +3,7 @@ import { Collapse, DatePicker, Input, Tag } from 'antd';
 import { FileSignature, FileText, Home, MapPin, Phone, Ruler, User } from 'lucide-react';
 import dayjs from 'dayjs';
 import GujaratiFontInput from './GujaratiFontInput';
+import { DASH_DATE_PICKER_FORMATS } from '../../../utils/datePickerFormats';
 import {
   PROPERTY_TAX_LIMITS,
   PROPERTY_TAX_SECTION_KEYS,
@@ -38,7 +39,7 @@ function DateInput({ value, onChange, onBlur, error }) {
       value={value ? dayjs(value) : null}
       onChange={(next) => onChange(next ? next.format('YYYY-MM-DD') : '')}
       onBlur={onBlur}
-      format="DD-MM-YYYY"
+      format={DASH_DATE_PICKER_FORMATS}
       placeholder="DD-MM-YYYY"
       allowClear
       style={{ width: '100%' }}

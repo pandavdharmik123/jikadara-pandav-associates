@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Table, Input, InputNumber, DatePicker, Button, Popconfirm, Form, Typography, Space, Tooltip, message, Grid } from 'antd';
 import { BookOpen, Edit, Trash2, Save, X, Plus, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import { useCreateTransaction, useUpdateTransaction, useDeleteTransaction } from '../../hooks/useTasks';
 import { formatCurrency } from '../../utils/currency';
 import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
@@ -20,7 +21,7 @@ const EditableCell = ({
   ...restProps
 }) => {
   const inputNode = inputType === 'number' ? <InputNumber style={{ width: '100%' }} /> : 
-                    inputType === 'date' ? <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /> :
+                    inputType === 'date' ? <DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%' }} /> :
                     <Input />;
 
   return (
@@ -348,7 +349,7 @@ export default function EditableTransactionTable({ taskId, type, transactions, i
                         style={{ marginBottom: 0 }}
                         rules={[{ required: true, message: 'Please select date' }]}
                       >
-                        <DatePicker format="DD/MM/YYYY" style={{ width: '100%', height: 38 }} />
+                        <DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%', height: 38 }} />
                       </Form.Item>
 
                       <Form.Item

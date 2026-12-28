@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Badge,
   Button,
@@ -747,7 +748,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             </Col>
             <Col xs={24} sm={12}>
               <Field label="Date of Deposit of Title Deeds" required>
-                <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(s1.depositDate)} onChange={(d) => updateSchedule('schedule1', { depositDate: fromDateVal(d) })} />
+                <DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%' }} value={toDateVal(s1.depositDate)} onChange={(d) => updateSchedule('schedule1', { depositDate: fromDateVal(d) })} />
               </Field>
             </Col>
             <Col xs={24} sm={12}>
@@ -903,7 +904,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                   </Col>
                   <Col xs={12}>
                     <Field label="POA / Resolution Date">
-                      <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(s2.poaDate)} onChange={(d) => updateSchedule('schedule2', { poaDate: fromDateVal(d) })} />
+                      <DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%' }} value={toDateVal(s2.poaDate)} onChange={(d) => updateSchedule('schedule2', { poaDate: fromDateVal(d) })} />
                     </Field>
                   </Col>
                 </>
@@ -1022,7 +1023,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                     <Col xs={24} sm={12}>
                       <Field label="Facility Agreement Date">
                         <DatePicker
-                          format="DD/MM/YYYY"
+                          format={DATE_PICKER_FORMATS}
                           style={{ width: '100%' }}
                           value={toDateVal(fac.executionDate)}
                           onChange={(d) => handleUpdateFacilityField(fac.id, { executionDate: fromDateVal(d) })}
@@ -1041,7 +1042,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                     <Col xs={24} sm={12}>
                       <Field label="Sanction Date">
                         <DatePicker
-                          format="DD/MM/YYYY"
+                          format={DATE_PICKER_FORMATS}
                           style={{ width: '100%' }}
                           value={toDateVal(fac.sanctionDate)}
                           onChange={(d) => handleUpdateFacilityField(fac.id, { sanctionDate: fromDateVal(d) })}
@@ -1480,7 +1481,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
                       <Col xs={24} sm={12}><Field label="Charge Holder Name"><Input value={ch.chargeHolderName} onChange={(e) => { const next = [...charges]; next[idx] = { ...next[idx], chargeHolderName: e.target.value }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
                       <Col xs={24} sm={12}><Field label="Nature of Charge"><Input value={ch.natureOfCharge} onChange={(e) => { const next = [...charges]; next[idx] = { ...next[idx], natureOfCharge: e.target.value }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
                       <Col xs={12}><Field label="Registration No."><Input value={ch.registrationNo} onChange={(e) => { const next = [...charges]; next[idx] = { ...next[idx], registrationNo: e.target.value }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
-                      <Col xs={12}><Field label="Registration Date"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(ch.registrationDate)} onChange={(d) => { const next = [...charges]; next[idx] = { ...next[idx], registrationDate: fromDateVal(d) }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
+                      <Col xs={12}><Field label="Registration Date"><DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%' }} value={toDateVal(ch.registrationDate)} onChange={(d) => { const next = [...charges]; next[idx] = { ...next[idx], registrationDate: fromDateVal(d) }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
                       <Col xs={24}><Field label="Outstanding / Other Details"><Input value={ch.outstandingDetails} onChange={(e) => { const next = [...charges]; next[idx] = { ...next[idx], outstandingDetails: e.target.value }; updateSchedule('schedule6', { existingCharges: next }); }} /></Field></Col>
                     </Row>
                   </Card>
@@ -1523,7 +1524,7 @@ export default function MortgageFilingPage({ currentAccentColor }) {
             <Row gutter={[12, 10]}>
               <Col xs={24} sm={12}>
                 <Field label="Execution Date (defaults to Deposit Date)">
-                  <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} value={toDateVal(exec.executionDate || s1.depositDate)} onChange={(d) => updateSchedule('execution', { executionDate: fromDateVal(d) })} />
+                  <DatePicker format={DATE_PICKER_FORMATS} style={{ width: '100%' }} value={toDateVal(exec.executionDate || s1.depositDate)} onChange={(d) => updateSchedule('execution', { executionDate: fromDateVal(d) })} />
                 </Field>
               </Col>
             </Row>

@@ -10,6 +10,7 @@ import InvoicePrintLayout from './InvoicePrintLayout';
 import { TableLoadingSkeleton } from '../../components/skeletons';
 import { prepareSignatureImage, cleanSignatureImage } from '../FormBuilder/utils/panImages';
 import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 
 const SIGNATURE_STORAGE_KEY = 'jp_invoice_authorized_signature';
 
@@ -548,7 +549,7 @@ export default function InvoiceGenerator({ currentAccentColor }) {
                 </Col>
                 <Col xs={12}>
                   <Text type="secondary" style={{ fontSize: 12 }}>Date</Text>
-                  <DatePicker aria-label="Invoice date" value={invoiceDate} onChange={setInvoiceDate} format="DD/MM/YYYY" style={{ width: '100%', height: '28px' }} />
+                  <DatePicker aria-label="Invoice date" value={invoiceDate} onChange={setInvoiceDate} format={DATE_PICKER_FORMATS} style={{ width: '100%', height: '28px' }} />
                 </Col>
               </Row>
             </Card>
