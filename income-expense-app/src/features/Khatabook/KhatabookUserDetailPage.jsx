@@ -343,9 +343,7 @@ export default function KhatabookUserDetailPage() {
         }}
       >
         <Space size={10}>
-          <Button icon={<ArrowLeft size={14} />} onClick={() => navigate('/app/khatabook')}>
-            Back
-          </Button>
+          <Button icon={<ArrowLeft size={14} />} onClick={() => navigate('/app/khatabook')} />
           <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
             {kbUser?.name || 'Khatabook Details'}
           </Title>

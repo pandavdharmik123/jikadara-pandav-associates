@@ -1036,9 +1036,7 @@ export default function JantriCalculator({ currentAccentColor }) {
     <div className="jantri-calculator-wrap" style={{ padding: '4px 0 12px' }}>
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList}>
-            Back
-          </Button>
+          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList} />
           <div style={{
             display: 'flex',
             alignItems: 'center',

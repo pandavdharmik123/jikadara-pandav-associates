@@ -525,9 +525,7 @@ export default function MortgageStampDutyCalculator({ currentAccentColor }) {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList}>
-            Back
-          </Button>
+          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList} />
           <div style={{
             width: 40, height: 40, borderRadius: 12,
             background: `linear-gradient(135deg, ${accent} 0%, ${accent}cc 100%)`,
