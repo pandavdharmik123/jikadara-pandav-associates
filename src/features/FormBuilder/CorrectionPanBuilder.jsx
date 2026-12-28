@@ -164,9 +164,7 @@ export default function CorrectionPanBuilder({
       <div className="fbs-toolbar">
         <div className="fbs-toolbar-left">
           {onBack && (
-            <Button icon={<ArrowLeft size={14} />} onClick={onBack}>
-              Back
-            </Button>
+            <Button icon={<ArrowLeft size={14} />} onClick={onBack} />
           )}
           <Tooltip title={sidebarCollapsed ? 'Show input panel' : 'Hide input panel'}>
             <button

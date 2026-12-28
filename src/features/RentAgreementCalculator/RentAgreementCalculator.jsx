@@ -776,9 +776,7 @@ export default function RentAgreementCalculator({ themeMode, currentAccentColor 
     <div style={{ padding: '0', maxWidth: '100%' }}>
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList}>
-            Back
-          </Button>
+          <Button icon={<ArrowLeft size={14} />} onClick={handleBackToList} />
           <Calculator size={16} style={{ fontSize: 20, color: currentAccentColor }} />
           <Title level={4} style={{ margin: 0, color: 'var(--text-primary)' }}>Rent Agreement Calculator</Title>
           {activeCalculationTitle && (
