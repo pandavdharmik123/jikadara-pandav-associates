@@ -13,6 +13,7 @@ import PinVerificationModal from '../../components/PinVerificationModal';
 import SetPinModal from '../../components/SetPinModal';
 import { Sk, StatsSkeleton, TableSkeleton, TableLoadingSkeleton } from '../../components/skeletons';
 import EmptyState from '../../components/EmptyState';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import FinancialReportPrintLayout from './FinancialReportPrintLayout';
 import AddIncomeModal from './AddIncomeModal';
 import AssignToKhatabookModal from '../Khatabook/AssignToKhatabookModal';
@@ -905,7 +906,7 @@ export default function ExpenseReport() {
             label="Date"
             rules={[{ required: true, message: 'Please select a date' }]}
           >
-            <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+            <DatePicker style={{ width: '100%' }} format={DATE_PICKER_FORMATS} />
           </Form.Item>
           <Form.Item
             name="description"

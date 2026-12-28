@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import GujaratiFontInput from './GujaratiFontInput';
+import { DASH_DATE_PICKER_FORMATS } from '../../../utils/datePickerFormats';
 import {
   MARRIAGE_BRIDE_STATUS_OPTIONS,
   MARRIAGE_GROOM_STATUS_OPTIONS,
@@ -49,7 +50,7 @@ function DateInput({ value, onChange, onBlur, error }) {
       value={value ? dayjs(value) : null}
       onChange={(next) => onChange(next ? next.format('YYYY-MM-DD') : '')}
       onBlur={onBlur}
-      format="DD-MM-YYYY"
+      format={DASH_DATE_PICKER_FORMATS}
       placeholder="DD-MM-YYYY"
       allowClear
       style={{ width: '100%' }}

@@ -4,6 +4,7 @@ import { useCreateDirectIncome, useUpdateDirectIncome } from '../../hooks/useTas
 import { useClients } from '../../hooks/useClients';
 import { useDocumentTypes, useCreateDocumentType } from '../../hooks/useDocumentTypes';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 
 export default function AddIncomeModal({ visible, onClose, editingIncome = null }) {
   const [form] = Form.useForm();
@@ -159,7 +160,7 @@ export default function AddIncomeModal({ visible, onClose, editingIncome = null 
               label="Date"
               rules={[{ required: true, message: 'Please select date' }]}
             >
-              <DatePicker style={{ width: '100%' }} size="large" format="DD/MM/YYYY" allowClear={false} />
+              <DatePicker style={{ width: '100%' }} size="large" format={DATE_PICKER_FORMATS} allowClear={false} />
             </Form.Item>
           </Col>
 

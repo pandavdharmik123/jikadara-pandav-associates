@@ -13,6 +13,7 @@ import {
   message,
 } from 'antd';
 import { IndianRupee } from 'lucide-react';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import dayjs from 'dayjs';
 import {
   createKhatabookPayment,
@@ -207,7 +208,7 @@ export default function RecordPaymentModal({
           label="Payment Date"
           rules={[{ required: true, message: 'Select payment date' }]}
         >
-          <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" allowClear={false} />
+          <DatePicker style={{ width: '100%' }} format={DATE_PICKER_FORMATS} allowClear={false} />
         </Form.Item>
 
         <Form.Item name="paymentMode" label="Payment Mode" initialValue="CASH">

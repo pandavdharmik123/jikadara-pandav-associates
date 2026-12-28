@@ -13,6 +13,7 @@ import { useCurrentProfile } from '../../hooks/useUsers';
 import useAuthStore from '../../store/authStore';
 import usePrivacyStore from '../../store/privacyStore';
 import PrivacyAmount from '../../components/PrivacyAmount';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import PinVerificationModal from '../../components/PinVerificationModal';
 import SetPinModal from '../../components/SetPinModal';
 import dayjs from 'dayjs';
@@ -462,7 +463,7 @@ export default function Dashboard() {
             <DatePicker
               value={appointmentDate}
               onChange={(date) => setAppointmentDate(date || dayjs())}
-              format="DD/MM/YYYY"
+              format={DATE_PICKER_FORMATS}
               allowClear={false}
               size="middle"
               style={{ width: 140, borderRadius: 8 }}

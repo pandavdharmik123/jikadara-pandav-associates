@@ -9,6 +9,7 @@ import EditableTransactionTable from './EditableTransactionTable';
 import EditTaskModal from './EditTaskModal';
 import { DetailSkeleton } from '../../components/skeletons';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import { formatCurrency } from '../../utils/currency';
 
 const { Title, Text } = Typography;
@@ -414,7 +415,7 @@ export default function TaskDetail() {
           >
             <DatePicker
               style={{ width: '100%' }}
-              format="DD/MM/YYYY"
+              format={DATE_PICKER_FORMATS}
               size="large"
               allowClear={false}
             />

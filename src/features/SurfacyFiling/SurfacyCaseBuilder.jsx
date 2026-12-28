@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Alert,
   Badge,
@@ -497,7 +498,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           <Col xs={12} sm={12}>
             <Field label="Filing Date">
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.court.filingDate)}
                 onChange={(d) => updateSection('court', { filingDate: fromDatePickerVal(d) })}
@@ -797,7 +798,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Application Date">
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.applicationDate)}
                       onChange={(d) => {
@@ -811,7 +812,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Sanction Date" required>
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.sanctionDate)}
                       onChange={(d) => {
@@ -840,7 +841,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Loan Agreement Date">
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.loanAgreementDate)}
                       onChange={(d) => {
@@ -858,7 +859,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Deposit of Title Deeds Date">
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.depositTitleDeedsDate)}
                       onChange={(d) => {
@@ -898,7 +899,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Mortgage Reg. Date">
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.mortgageRegDate)}
                       onChange={(d) => {
@@ -916,7 +917,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
                 <Col xs={24} sm={12}>
                   <Field label="Liability As On Date">
                     <DatePicker
-                      format="DD/MM/YYYY"
+                      format={DATE_PICKER_FORMATS}
                       style={{ width: '100%' }}
                       value={toDatePickerVal(loan.liabilityDate)}
                       onChange={(d) => {
@@ -1146,7 +1147,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           <Col xs={24} sm={12}>
             <Field label="NPA Classification Date" required>
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.proceedings.npaDate)}
                 onChange={(d) => updateSection('proceedings', { npaDate: fromDatePickerVal(d) })}
@@ -1156,7 +1157,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           <Col xs={24} sm={12}>
             <Field label="Demand Notice Date (u/s 13(2))" required>
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.proceedings.demandNoticeDate)}
                 onChange={(d) => updateSection('proceedings', { demandNoticeDate: fromDatePickerVal(d) })}
@@ -1176,7 +1177,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           <Col xs={24} sm={12}>
             <Field label="Notice Service Date">
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.proceedings.demandNoticeServiceDate)}
                 onChange={(d) => updateSection('proceedings', { demandNoticeServiceDate: fromDatePickerVal(d) })}
@@ -1194,7 +1195,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
           <Col xs={24} sm={12}>
             <Field label="Symbolic Possession Date" required>
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.proceedings.symbolicPossessionDate)}
                 onChange={(d) => updateSection('proceedings', { symbolicPossessionDate: fromDatePickerVal(d) })}
@@ -1267,7 +1268,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             <Col xs={24} sm={12}>
               <Field label="Affidavit NPA Date">
                 <DatePicker
-                  format="DD/MM/YYYY"
+                  format={DATE_PICKER_FORMATS}
                   style={{ width: '100%' }}
                   value={toDatePickerVal(formData.affidavit.npaDate)}
                   onChange={(d) => updateSection('affidavit', { npaDate: fromDatePickerVal(d) })}
@@ -1277,7 +1278,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             <Col xs={24} sm={12}>
               <Field label="Affidavit Demand Date">
                 <DatePicker
-                  format="DD/MM/YYYY"
+                  format={DATE_PICKER_FORMATS}
                   style={{ width: '100%' }}
                   value={toDatePickerVal(formData.affidavit.demandNoticeDate)}
                   onChange={(d) => updateSection('affidavit', { demandNoticeDate: fromDatePickerVal(d) })}
@@ -1287,7 +1288,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             <Col xs={24} sm={12}>
               <Field label="Execution Date">
                 <DatePicker
-                  format="DD/MM/YYYY"
+                  format={DATE_PICKER_FORMATS}
                   style={{ width: '100%' }}
                   value={toDatePickerVal(formData.affidavit.executionDate)}
                   onChange={(d) => updateSection('affidavit', { executionDate: fromDatePickerVal(d) })}
@@ -1379,7 +1380,7 @@ export default function SurfacyCaseBuilder({ currentAccentColor }) {
             <Col xs={24} sm={8}>
               <Text style={{ fontSize: 12 }}>Execution Date</Text>
               <DatePicker
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 style={{ width: '100%' }}
                 value={toDatePickerVal(formData.vakalatnama.executionDate)}
                 onChange={(d) => updateSection('vakalatnama', { executionDate: fromDatePickerVal(d) })}

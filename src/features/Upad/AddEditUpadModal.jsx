@@ -3,6 +3,7 @@ import { Modal, Form, Input, DatePicker, Select, Button, Divider, Space, message
 import { Plus } from 'lucide-react';
 import { useCreateUpad, useUpdateUpad, useUpadUsers, useCreateUpadUser } from '../../hooks/useUpad';
 import dayjs from 'dayjs';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 
 export default function AddEditUpadModal({ visible, record, onClose }) {
   const [form] = Form.useForm();
@@ -117,7 +118,7 @@ export default function AddEditUpadModal({ visible, record, onClose }) {
               <DatePicker
                 style={{ width: '100%' }}
                 size="large"
-                format="DD/MM/YYYY"
+                format={DATE_PICKER_FORMATS}
                 allowClear={false}
               />
             </Form.Item>

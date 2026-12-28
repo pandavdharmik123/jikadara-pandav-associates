@@ -3,6 +3,7 @@ import { Card, Modal, Table, Button, Space, Input, DatePicker, message, Form } f
 import { Plus, Edit, Trash2 } from 'lucide-react';
 import { useFinancialYears, useCreateFinancialYear, useUpdateFinancialYear, useDeleteFinancialYear } from '../hooks/useFinancialYears';
 import dayjs from 'dayjs';
+import { LONG_DATE_PICKER_FORMATS } from '../utils/datePickerFormats';
 
 export default function FinancialYearManager() {
   const [form] = Form.useForm();
@@ -112,7 +113,7 @@ export default function FinancialYearManager() {
             >
               <DatePicker
                 style={{ width: '100%' }}
-                format="DD MMM YYYY"
+                format={LONG_DATE_PICKER_FORMATS}
                 allowClear={false}
                 onChange={(date) => {
                   const end = form.getFieldValue('endDate');
@@ -142,7 +143,7 @@ export default function FinancialYearManager() {
             >
               <DatePicker
                 style={{ width: '100%' }}
-                format="DD MMM YYYY"
+                format={LONG_DATE_PICKER_FORMATS}
                 allowClear={false}
                 disabledDate={(current) => {
                   const start = form.getFieldValue('startDate');

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { DATE_PICKER_FORMATS, SHORT_DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Typography,
   Input,
@@ -603,7 +604,7 @@ export default function NondhStatusList() {
             size="small"
             value={editValues.date}
             onChange={(value) => handleEditChange('date', value)}
-            format="DD/MM/YY"
+            format={SHORT_DATE_PICKER_FORMATS}
             allowClear={false}
             style={{ width: '100%' }}
           />
@@ -730,7 +731,7 @@ export default function NondhStatusList() {
             size="small"
             value={editValues.paymentDate}
             onChange={(value) => handleEditChange('paymentDate', value)}
-            format="DD/MM/YY"
+            format={SHORT_DATE_PICKER_FORMATS}
             style={{ width: '100%' }}
           />
         ) : (
@@ -1089,7 +1090,7 @@ export default function NondhStatusList() {
             </Col>
             <Col xs={24} sm={8}>
               <Form.Item name="date" label="Date" rules={[{ required: true }]}>
-                <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                <DatePicker style={{ width: '100%' }} format={DATE_PICKER_FORMATS} />
               </Form.Item>
             </Col>
             <Col xs={24} sm={8}>
@@ -1141,7 +1142,7 @@ export default function NondhStatusList() {
           <Row gutter={16}>
             <Col xs={24} sm={12}>
               <Form.Item name="paymentDate" label="Payment Date (ચૂકવણી તારીખ)">
-                <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                <DatePicker style={{ width: '100%' }} format={DATE_PICKER_FORMATS} />
               </Form.Item>
             </Col>
           </Row>

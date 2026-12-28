@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import useTableQueryState, { useClampTablePage } from '../../hooks/useTableQueryState';
+import { DATE_PICKER_FORMATS } from '../../utils/datePickerFormats';
 import {
   Avatar,
   Button,
@@ -1250,7 +1251,7 @@ export default function VerabillPage() {
                 label={<span style={{ fontWeight: 600 }}>Work / Start Date</span>}
               >
                 <DatePicker
-                  format="DD/MM/YYYY"
+                  format={DATE_PICKER_FORMATS}
                   placeholder="Select date"
                   style={{ width: '100%', height: 38, borderRadius: 6 }}
                 />
@@ -1601,7 +1602,7 @@ export default function VerabillPage() {
                                   <Col xs={12} sm={5}>
                                     <Form.Item name={[field.name, 'transactionDate']} style={{ marginBottom: 0 }}>
                                       <DatePicker
-                                        format="DD/MM/YYYY"
+                                        format={DATE_PICKER_FORMATS}
                                         placeholder="Date"
                                         style={{ width: '100%', borderRadius: 6 }}
                                       />
@@ -1725,7 +1726,7 @@ export default function VerabillPage() {
                                   <Col xs={12} sm={5}>
                                     <Form.Item name={[field.name, 'expenseDate']} style={{ marginBottom: 0 }}>
                                       <DatePicker
-                                        format="DD/MM/YYYY"
+                                        format={DATE_PICKER_FORMATS}
                                         placeholder="Date"
                                         style={{ width: '100%', borderRadius: 6 }}
                                       />
