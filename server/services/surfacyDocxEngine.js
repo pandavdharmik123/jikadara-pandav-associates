@@ -417,10 +417,21 @@ export async function generateSurfacyDocx(formData = {}, templateFileName = 'sar
     }
 
     // Applicant / Bank
-    replaceInParagraph(p, 'Aavas Financiers Limited (Formerly known As AU Housing Finance Limited)', fullInstName);
-    // In Affidavit heading, split across 2 lines:
-    replaceInParagraph(p, 'Aavas Financiers Limited (Formerly ', fullInstName);
-    replaceInParagraph(p, '           known As AU Housing Finance Limited)', '');
+    // Match the complete phrase first; only fall back to the split Affidavit
+    // line-1 prefix if the full phrase did not match in this paragraph, so
+    // the prefix cannot re-match inside `fullInstName` itself.
+    if (txt.trim() === 'known As AU Housing Finance Limited)') {
+      if (p.parentNode) p.parentNode.removeChild(p);
+      continue;
+    }
+    const replacedFullInst = replaceInParagraph(
+      p,
+      'Aavas Financiers Limited (Formerly known As AU Housing Finance Limited)',
+      fullInstName
+    );
+    if (!replacedFullInst) {
+      replaceInParagraph(p, 'Aavas Financiers Limited (Formerly ', fullInstName);
+    }
     replaceInParagraph(p, 'Aavas Financiers Limited,', `${instName},`);
     replaceInParagraph(p, '201-202, 2nd Floor, South End Square, Mansarovar Industrial Area, Jaipur-302020 (Rajasthan)', regAddress);
     replaceInParagraph(p, '301, Regent Square, Above D-Mart, Adajan, Surat-395009, Gujarat., Gujarat.', branchAddress);
