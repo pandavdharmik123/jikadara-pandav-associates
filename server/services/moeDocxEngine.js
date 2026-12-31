@@ -1207,17 +1207,13 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
       body.removeChild(bodyChildren4[i]);
     }
 
-    const photoCount = Math.max(borrowers.length, securityProviders.length, 1);
-    const photoEntries = Array.from({ length: photoCount }, (_, idx) => {
-      const br = borrowers[idx];
-      const sp = securityProviders[idx];
-      return {
-        fullName: (br?.fullName || sp?.fullName || `[Borrower ${idx + 1}]`).trim(),
-        photoImage: br?.photoImage || sp?.photoImage || '',
-        thumbImage: br?.thumbImage || sp?.thumbImage || '',
-        signatureImage: br?.signatureImage || sp?.signatureImage || '',
-      };
-    });
+    const spList = securityProviders.length > 0 ? securityProviders : [{}];
+    const photoEntries = spList.map((sp, idx) => ({
+      fullName: (sp?.fullName || `[Security Provider ${idx + 1}]`).trim(),
+      photoImage: sp?.photoImage || '',
+      thumbImage: sp?.thumbImage || '',
+      signatureImage: sp?.signatureImage || '',
+    }));
 
     const insertTarget =
       removeEndIdx >= firstBorrowerBlockIdx && bodyChildren4[removeEndIdx]?.parentNode === body

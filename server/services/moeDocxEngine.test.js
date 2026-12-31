@@ -73,13 +73,16 @@ test('3 security providers and 3 borrowers show all 3 SP signatures, all 3 borro
   assert.equal(fullText.includes('HEMADEVI PREMSHANKAR MAURYA'), false);
 });
 
-test('1 security provider and 1 borrower still preserves both witnesses (1 and 2) and renders only 1 borrower block', async () => {
+test('1 security provider with different borrower name still prints security provider in photo block and preserves 2 witnesses', async () => {
   const buf = await generateMoeDocx({
     schedule2: {
       securityProviders: [{ id: 'sp-1', fullName: 'SOLO PROVIDER' }],
     },
     schedule3: {
-      borrowers: [{ id: 'br-1', fullName: 'SOLO BORROWER' }],
+      borrowers: [
+        { id: 'br-1', fullName: 'DIFFERENT BORROWER' },
+        { id: 'br-2', fullName: 'SECOND BORROWER' },
+      ],
     },
   });
 
@@ -101,23 +104,24 @@ test('1 security provider and 1 borrower still preserves both witnesses (1 and 2
   assert.equal(sigSlice.includes('2.___________________________'), true);
 
   const borrowerSlice = paragraphs.slice(borrowerHeadingIdx, bankHeadingIdx).join('\n');
-  assert.equal(borrowerSlice.includes('(1) SOLO BORROWER'), true);
+  assert.equal(borrowerSlice.includes('(1) SOLO PROVIDER'), true);
+  assert.equal(borrowerSlice.includes('DIFFERENT BORROWER'), false);
   assert.equal(borrowerSlice.includes('(2)'), false);
 });
 
-test('2 security providers with 3 borrowers renders 2 SP signatures, 2 witnesses, and 3 borrower photo blocks with unique drawing IDs', async () => {
+test('3 security providers with 2 borrowers renders all 3 security providers in photo block with unique drawing IDs and 2 witnesses', async () => {
   const buf = await generateMoeDocx({
     schedule2: {
       securityProviders: [
         { id: 'sp-1', fullName: 'SP ONE' },
         { id: 'sp-2', fullName: 'SP TWO' },
+        { id: 'sp-3', fullName: 'SP THREE' },
       ],
     },
     schedule3: {
       borrowers: [
         { id: 'br-1', fullName: 'BORROWER ONE' },
         { id: 'br-2', fullName: 'BORROWER TWO' },
-        { id: 'br-3', fullName: 'BORROWER THREE' },
       ],
     },
   });
@@ -136,13 +140,15 @@ test('2 security providers with 3 borrowers renders 2 SP signatures, 2 witnesses
   const sigSlice = paragraphs.slice(sigIdx, borrowerHeadingIdx).join('\n');
   assert.equal(sigSlice.includes('(1) SP ONE'), true);
   assert.equal(sigSlice.includes('(2) SP TWO'), true);
-  assert.equal(sigSlice.includes('(3)'), false);
+  assert.equal(sigSlice.includes('(3) SP THREE'), true);
   assert.equal(sigSlice.includes('1.___________________________'), true);
   assert.equal(sigSlice.includes('2.___________________________'), true);
+  assert.equal(sigSlice.includes('3.___________________________'), false);
 
   const borrowerSlice = paragraphs.slice(borrowerHeadingIdx, bankHeadingIdx).join('\n');
-  assert.equal(borrowerSlice.includes('(1) BORROWER ONE'), true);
-  assert.equal(borrowerSlice.includes('(2) BORROWER TWO'), true);
-  assert.equal(borrowerSlice.includes('(3) BORROWER THREE'), true);
+  assert.equal(borrowerSlice.includes('(1) SP ONE'), true);
+  assert.equal(borrowerSlice.includes('(2) SP TWO'), true);
+  assert.equal(borrowerSlice.includes('(3) SP THREE'), true);
+  assert.equal(borrowerSlice.includes('BORROWER ONE'), false);
   assert.equal(new Set(docPrIds).size, docPrIds.length, 'Every drawing box should have a unique docPr id');
 });
