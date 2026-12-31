@@ -1040,39 +1040,304 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
   const execMonth = execDate && dayjs(execDate).isValid() ? dayjs(execDate).format('MMMM') : '________';
   const execYear = execDate && dayjs(execDate).isValid() ? dayjs(execDate).format('YYYY') : String(new Date().getFullYear());
 
-  const sp1Name = (securityProviders[0]?.fullName || '[Security Provider 1]').trim();
-  const sp2Name = securityProviders[1]?.fullName?.trim() || '';
+  const WITNESS_TAB_POS = 6300;
+  const setTwoColumnLine = (pNode, leftText, rightText, { leftBold = true, rightBold = true, sizeHalfPt = 18 } = {}) => {
+    const pPr = getOrCreateFirstChild(doc, pNode, 'w:pPr', 'pPr');
+    Array.from(pPr.childNodes).forEach((ch) => {
+      if (ch.nodeType === 1 && (ch.localName === 'tabs' || ch.localName === 'ind')) {
+        pPr.removeChild(ch);
+      }
+    });
+    const tabsEl = doc.createElementNS(W_NS, 'w:tabs');
+    const tabEl = doc.createElementNS(W_NS, 'w:tab');
+    tabEl.setAttribute('w:val', 'left');
+    tabEl.setAttribute('w:pos', String(WITNESS_TAB_POS));
+    tabsEl.appendChild(tabEl);
+    pPr.appendChild(tabsEl);
 
+    Array.from(pNode.getElementsByTagNameNS(W_NS, 'r')).forEach((r) => {
+      if (r.parentNode === pNode) pNode.removeChild(r);
+    });
+    Array.from(pNode.getElementsByTagNameNS(W_NS, 'proofErr')).forEach((pe) => {
+      if (pe.parentNode === pNode) pNode.removeChild(pe);
+    });
+
+    const appendTextRun = (txt, bold) => {
+      if (!txt) return;
+      const r = doc.createElementNS(W_NS, 'w:r');
+      const rPr = doc.createElementNS(W_NS, 'w:rPr');
+      const bEl = doc.createElementNS(W_NS, 'w:b');
+      bEl.setAttribute('w:val', bold ? '1' : '0');
+      const bCsEl = doc.createElementNS(W_NS, 'w:bCs');
+      bCsEl.setAttribute('w:val', bold ? '1' : '0');
+      const sz = doc.createElementNS(W_NS, 'w:sz');
+      sz.setAttribute('w:val', String(sizeHalfPt));
+      const szCs = doc.createElementNS(W_NS, 'w:szCs');
+      szCs.setAttribute('w:val', String(sizeHalfPt));
+      rPr.appendChild(bEl);
+      rPr.appendChild(bCsEl);
+      rPr.appendChild(sz);
+      rPr.appendChild(szCs);
+      r.appendChild(rPr);
+      const t = doc.createElementNS(W_NS, 'w:t');
+      t.setAttribute('xml:space', 'preserve');
+      t.textContent = txt;
+      r.appendChild(t);
+      pNode.appendChild(r);
+    };
+
+    appendTextRun(leftText, leftBold);
+    if (rightText) {
+      const tabRun = doc.createElementNS(W_NS, 'w:r');
+      tabRun.appendChild(doc.createElementNS(W_NS, 'w:tab'));
+      pNode.appendChild(tabRun);
+      appendTextRun(rightText, rightBold);
+    }
+  };
+
+  // 6A. Dynamic Security Provider Signatures + Fixed 2 Witnesses ("IN WITNESS THERE OF")
+  const bodyChildren3 = Array.from(body.childNodes).filter((c) => c.nodeType === 1);
+  const sigHeadingIdx = bodyChildren3.findIndex(
+    (el) => el.localName === 'p' && getParagraphText(el).includes('Signature and name of the Security Provider depositing the title deeds')
+  );
+  const sp2LineIdx = bodyChildren3.findIndex(
+    (el, idx) => idx > sigHeadingIdx && el.localName === 'p' && getParagraphText(el).includes('(2) HEMADEVI PREMSHANKAR MAURYA')
+  );
+  const bankSigAnchorIdx = bodyChildren3.findIndex(
+    (el, idx) => idx > sp2LineIdx && el.localName === 'p' && getParagraphText(el).includes('_________________________')
+  );
+
+  if (sigHeadingIdx !== -1 && sp2LineIdx !== -1 && bankSigAnchorIdx !== -1) {
+    const sigHeadingP = bodyChildren3[sigHeadingIdx];
+    setTwoColumnLine(
+      sigHeadingP,
+      'Signature and name of the Security Provider depositing the title deeds',
+      'IN WITNESS THERE OF',
+      { leftBold: false, rightBold: true, sizeHalfPt: 20 }
+    );
+
+    const sp1SigLineTpl = bodyChildren3.find(
+      (el, idx) => idx > sigHeadingIdx && idx < sp2LineIdx && el.localName === 'p' && getParagraphText(el).includes('____')
+    )?.cloneNode(true);
+    const sp1NameTpl = bodyChildren3.find(
+      (el, idx) => idx > sigHeadingIdx && idx < sp2LineIdx && el.localName === 'p' && getParagraphText(el).includes('(1) PREMSHANKAR LALMANI MAURYA')
+    )?.cloneNode(true);
+    const spacerTpl = doc.createElementNS(W_NS, 'w:p');
+    const bankSigAnchor = bodyChildren3[bankSigAnchorIdx];
+
+    for (let i = sigHeadingIdx + 1; i < bankSigAnchorIdx; i += 1) {
+      body.removeChild(bodyChildren3[i]);
+    }
+
+    const sigProviders = securityProviders.length > 0 ? securityProviders : [{}];
+    const sigRowCount = Math.max(sigProviders.length, 2);
+
+    body.insertBefore(spacerTpl.cloneNode(true), bankSigAnchor);
+    for (let idx = 0; idx < sigRowCount; idx += 1) {
+      const hasSp = idx < sigProviders.length;
+      const spName = hasSp
+        ? `(${idx + 1}) ${(sigProviders[idx]?.fullName || `[Security Provider ${idx + 1}]`).trim()}`
+        : '';
+      const witnessLabel =
+        idx === 0 ? '1.___________________________' : idx === 1 ? '2.___________________________' : '';
+
+      if (idx > 0) {
+        body.insertBefore(spacerTpl.cloneNode(true), bankSigAnchor);
+      }
+
+      const pSigLine = sp1SigLineTpl ? sp1SigLineTpl.cloneNode(true) : doc.createElementNS(W_NS, 'w:p');
+      pSigLine.removeAttribute('w14:paraId');
+      setTwoColumnLine(pSigLine, hasSp ? '______________________________' : '', '', {
+        leftBold: false,
+        sizeHalfPt: 22,
+      });
+      body.insertBefore(pSigLine, bankSigAnchor);
+
+      const pName = sp1NameTpl ? sp1NameTpl.cloneNode(true) : doc.createElementNS(W_NS, 'w:p');
+      pName.removeAttribute('w14:paraId');
+      setTwoColumnLine(pName, spName, witnessLabel, {
+        leftBold: true,
+        rightBold: true,
+        sizeHalfPt: 18,
+      });
+      body.insertBefore(pName, bankSigAnchor);
+    }
+    body.insertBefore(spacerTpl.cloneNode(true), bankSigAnchor);
+  }
+
+  // 6B. Dynamic Borrower Photo, Signature & Thumb Impression Blocks (1..N)
   const imgCounter = { count: 0 };
+  let drawingIdSeq = 2000000;
+  const assignUniqueDrawingIds = (rootNode) => {
+    const docPrs = Array.from(rootNode.getElementsByTagNameNS(WP_NS, 'docPr'));
+    docPrs.forEach((node) => {
+      drawingIdSeq += 1;
+      node.setAttribute('id', String(drawingIdSeq));
+    });
+  };
+
+  const bodyChildren4 = Array.from(body.childNodes).filter((c) => c.nodeType === 1);
+  const borrowerPhotoHeadingIdx = bodyChildren4.findIndex(
+    (el) => el.localName === 'p' && getParagraphText(el).includes('Photo, Signature & Thumb Impression of Borrower')
+  );
+  const firstBorrowerBlockIdx = bodyChildren4.findIndex(
+    (el, idx) => idx > borrowerPhotoHeadingIdx && el.localName === 'p' && getParagraphText(el).includes('(1) PREMSHANKAR LALMANI MAURYA')
+  );
+  const secondBorrowerBlockIdx = bodyChildren4.findIndex(
+    (el, idx) => idx > firstBorrowerBlockIdx && el.localName === 'p' && getParagraphText(el).includes('(2) HEMADEVI PREMSHANKAR MAURYA')
+  );
+  const bankPhotoHeadingIdx = bodyChildren4.findIndex(
+    (el, idx) => idx > secondBorrowerBlockIdx && el.localName === 'p' && getParagraphText(el).includes('Photo, Signature & Thumb Impression of Bank Officer')
+  );
+
+  if (
+    borrowerPhotoHeadingIdx !== -1 &&
+    firstBorrowerBlockIdx !== -1 &&
+    secondBorrowerBlockIdx !== -1 &&
+    bankPhotoHeadingIdx !== -1
+  ) {
+    const borrowerBlockTpl = bodyChildren4
+      .slice(firstBorrowerBlockIdx, secondBorrowerBlockIdx)
+      .map((node) => node.cloneNode(true));
+    const bankPhotoAnchor = bodyChildren4[bankPhotoHeadingIdx];
+
+    // Remove static (1) and (2) blocks while keeping the trailing spacer before Bank Officer if present.
+    const removeEndIdx = bankPhotoHeadingIdx - 1;
+    for (let i = firstBorrowerBlockIdx; i < removeEndIdx; i += 1) {
+      body.removeChild(bodyChildren4[i]);
+    }
+
+    const photoCount = Math.max(borrowers.length, securityProviders.length, 1);
+    const photoEntries = Array.from({ length: photoCount }, (_, idx) => {
+      const br = borrowers[idx];
+      const sp = securityProviders[idx];
+      return {
+        fullName: (br?.fullName || sp?.fullName || `[Borrower ${idx + 1}]`).trim(),
+        photoImage: br?.photoImage || sp?.photoImage || '',
+        thumbImage: br?.thumbImage || sp?.thumbImage || '',
+        signatureImage: br?.signatureImage || sp?.signatureImage || '',
+      };
+    });
+
+    const insertTarget =
+      removeEndIdx >= firstBorrowerBlockIdx && bodyChildren4[removeEndIdx]?.parentNode === body
+        ? bodyChildren4[removeEndIdx]
+        : bankPhotoAnchor;
+
+    for (let idx = 0; idx < photoEntries.length; idx += 1) {
+      const entry = photoEntries[idx];
+      if (idx > 0) {
+        const gapP = doc.createElementNS(W_NS, 'w:p');
+        body.insertBefore(gapP, insertTarget);
+      }
+
+      let photoDone = false;
+      let thumbDone = false;
+      for (let bIdx = 0; bIdx < borrowerBlockTpl.length; bIdx += 1) {
+        const clonedP = borrowerBlockTpl[bIdx].cloneNode(true);
+        clonedP.removeAttribute('w14:paraId');
+        const pTxt = getParagraphText(clonedP);
+
+        if (bIdx === 0 || pTxt.includes('(1) PREMSHANKAR LALMANI MAURYA')) {
+          setParagraphStyledRuns(doc, clonedP, [{ text: `(${idx + 1}) ${entry.fullName}`, bold: true }]);
+        } else if (
+          clonedP.getElementsByTagNameNS(WP_NS, 'inline').length > 0 ||
+          clonedP.getElementsByTagNameNS(WP_NS, 'anchor').length > 0
+        ) {
+          if (!photoDone) {
+            photoDone = true;
+            if (entry.photoImage) {
+              await addEmbeddedImageParagraph(
+                zip,
+                relsDoc,
+                contentTypesDoc,
+                doc,
+                clonedP,
+                entry.photoImage,
+                110,
+                125,
+                imgCounter
+              );
+            } else {
+              assignUniqueDrawingIds(clonedP);
+            }
+          } else if (!thumbDone) {
+            thumbDone = true;
+            if (entry.thumbImage) {
+              await addEmbeddedImageParagraph(
+                zip,
+                relsDoc,
+                contentTypesDoc,
+                doc,
+                clonedP,
+                entry.thumbImage,
+                110,
+                95,
+                imgCounter
+              );
+            } else {
+              assignUniqueDrawingIds(clonedP);
+            }
+          } else {
+            assignUniqueDrawingIds(clonedP);
+          }
+        } else if (pTxt.includes('….………………………………………') && entry.signatureImage) {
+          await addEmbeddedImageParagraph(
+            zip,
+            relsDoc,
+            contentTypesDoc,
+            doc,
+            clonedP,
+            entry.signatureImage,
+            140,
+            55,
+            imgCounter
+          );
+        }
+
+        body.insertBefore(clonedP, insertTarget);
+      }
+    }
+  }
+
+  // 6C. Bank Officer Photo/Signature, Execution Date & Bank Short Name
   const allP3 = Array.from(doc.getElementsByTagNameNS(W_NS, 'p'));
-  let currentSpPhotoIdx = -1;
   let inBankPhotoSection = false;
 
   for (let i = 0; i < allP3.length; i += 1) {
     const p = allP3[i];
     const txt = getParagraphText(p);
     if (!txt) {
-      // Check if this paragraph holds an image box
-      const hasDrawing = p.getElementsByTagNameNS(WP_NS, 'inline').length > 0 || p.getElementsByTagNameNS(WP_NS, 'anchor').length > 0;
-      if (hasDrawing) {
-        if (!inBankPhotoSection && currentSpPhotoIdx >= 0 && currentSpPhotoIdx < securityProviders.length) {
-          const sp = securityProviders[currentSpPhotoIdx];
-          // First image box is Photo, second is Thumb Impression
-          if (sp._photoReplaced !== true && sp.photoImage) {
-            sp._photoReplaced = true;
-            await addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, p, sp.photoImage, 110, 125, imgCounter);
-          } else if (sp._thumbReplaced !== true && sp.thumbImage) {
-            sp._thumbReplaced = true;
-            await addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, p, sp.thumbImage, 110, 95, imgCounter);
-          }
-        } else if (inBankPhotoSection) {
-          if (execution._bankPhotoReplaced !== true && execution.bankOfficerPhotoImage) {
-            execution._bankPhotoReplaced = true;
-            await addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, p, execution.bankOfficerPhotoImage, 110, 125, imgCounter);
-          } else if (execution._bankSigReplaced !== true && execution.bankOfficerSignatureImage) {
-            execution._bankSigReplaced = true;
-            await addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, p, execution.bankOfficerSignatureImage, 140, 60, imgCounter);
-          }
+      const hasDrawing =
+        p.getElementsByTagNameNS(WP_NS, 'inline').length > 0 ||
+        p.getElementsByTagNameNS(WP_NS, 'anchor').length > 0;
+      if (hasDrawing && inBankPhotoSection) {
+        if (execution._bankPhotoReplaced !== true && execution.bankOfficerPhotoImage) {
+          execution._bankPhotoReplaced = true;
+          await addEmbeddedImageParagraph(
+            zip,
+            relsDoc,
+            contentTypesDoc,
+            doc,
+            p,
+            execution.bankOfficerPhotoImage,
+            110,
+            125,
+            imgCounter
+          );
+        } else if (execution._bankSigReplaced !== true && execution.bankOfficerSignatureImage) {
+          execution._bankSigReplaced = true;
+          await addEmbeddedImageParagraph(
+            zip,
+            relsDoc,
+            contentTypesDoc,
+            doc,
+            p,
+            execution.bankOfficerSignatureImage,
+            140,
+            60,
+            imgCounter
+          );
         }
       }
       continue;
@@ -1080,40 +1345,6 @@ export async function generateMoeDocx(formData = {}, templateFileName = 'registe
 
     if (txt.includes('Photo, Signature & Thumb Impression of Bank Officer')) {
       inBankPhotoSection = true;
-    }
-
-    if (txt.includes('(1) PREMSHANKAR LALMANI MAURYA')) {
-      if (txt.includes('1.___________________________')) {
-        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name, { bold: true });
-      } else {
-        currentSpPhotoIdx = 0;
-        replaceInParagraph(p, 'PREMSHANKAR LALMANI MAURYA', sp1Name, { bold: true });
-      }
-    }
-
-    if (txt.includes('(2) HEMADEVI PREMSHANKAR MAURYA')) {
-      if (txt.includes('2.___________________________')) {
-        if (sp2Name) {
-          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name, { bold: true });
-        } else {
-          setParagraphSingleText(doc, p, '');
-        }
-      } else {
-        currentSpPhotoIdx = 1;
-        if (sp2Name) {
-          replaceInParagraph(p, 'HEMADEVI PREMSHANKAR MAURYA', sp2Name, { bold: true });
-        } else {
-          setParagraphSingleText(doc, p, '');
-        }
-      }
-    }
-
-    // Security provider signature dotted line
-    if (txt.includes('….………………………………………') && !inBankPhotoSection && currentSpPhotoIdx >= 0) {
-      const sp = securityProviders[currentSpPhotoIdx];
-      if (sp?.signatureImage) {
-        await addEmbeddedImageParagraph(zip, relsDoc, contentTypesDoc, doc, p, sp.signatureImage, 140, 55, imgCounter);
-      }
     }
 
     replaceInParagraph(p, 'Mr. Pritesh Mahla - Manager', officerFull, { bold: true });
